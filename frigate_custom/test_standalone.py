@@ -38,14 +38,14 @@ class Standalone(unittest.TestCase):
             self.assertNotEqual(path,path.replace("frigate.db","backup.db"))
             self.assertNotEqual(path,"/config/frigate.db")
             self.assertEqual(list(get()["cameras"]),["entrance"])
-            self.assertEqual(get()["face_recognition"]["lab_yunet_width"],640)
+            self.assertEqual(get()["face_recognition"]["custom_yunet_width"],640)
             self.assertEqual(get()["cameras"]["entrance"]["detect"]["fps"],5)
             self.assertFalse(get()["cameras"]["entrance"]["snapshots"]["enabled"])
             self.assertEqual((d/"original.yml").read_text(),sample)
             migrate(d,False,"entrance")
             self.assertEqual(get()["mqtt"]["topic_prefix"],"example")
             self.assertTrue(get()["cameras"]["entrance"]["snapshots"]["enabled"])
-            self.assertNotIn("lab_min_cosine",get()["face_recognition"])
+            self.assertNotIn("custom_min_cosine",get()["face_recognition"])
             self.assertIn("garden",get()["cameras"])
             migrate(d,True,"entrance")
             self.assertFalse(get()["mqtt"]["enabled"])
@@ -64,7 +64,7 @@ class Standalone(unittest.TestCase):
             self.assertEqual(YAML().load((d/"config.yml").read_text()),data)
             migrate(d,True,"entrance")
             self.assertFalse(YAML().load((d/"config.yml").read_text())["mqtt"]["enabled"])
-        data["face_recognition"]["lab_model"]="intel"
+        data["face_recognition"]["custom_model"]="intel"
         with self.assertRaises(ValueError):
             handover(data,"entrance")
 

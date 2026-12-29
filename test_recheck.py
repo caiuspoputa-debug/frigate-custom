@@ -3,7 +3,7 @@ from unittest.mock import Mock
 from pathlib import Path
 import unittest
 
-resolve = runpy.run_path(str(Path(__file__).parent/"frigate_retry/frigate/data_processing/common/face/recheck.py"))["resolve"]
+resolve = runpy.run_path(str(Path(__file__).parent/"frigate_custom/frigate/data_processing/common/face/recheck.py"))["resolve"]
 def item(name="A", score=.68, margin=.35, x=0):
     return ((x,0,x+40,50),None,(name,score,margin))
 

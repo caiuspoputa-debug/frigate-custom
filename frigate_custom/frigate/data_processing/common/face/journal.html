@@ -1,0 +1,37 @@
+<!doctype html><html lang="ro"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Jurnal facial</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:18px;max-width:1270px;background:#0c141c;color:#ecf4ff;font:15px/1.5 system-ui}header,nav,footer,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header{justify-content:space-between}h1{font-size:25px;margin:6px 0}p,small,time{color:#acbfd1}button,select,a{font:inherit;border:1px solid #405065;border-radius:10px;padding:8px 13px;background:#192838;color:inherit;text-decoration:none;cursor:pointer}button:hover,a:hover{border-color:#62dace}button[aria-pressed=true]{background:#19675d}button.bad[aria-pressed=true]{background:#8c3846}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:16px;margin:20px 0}article{border:1px solid #2c3c4d;border-radius:16px;overflow:hidden;background:#14212e;max-width:600px}section{padding:14px}figure{position:relative;margin:0}img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#08121b;cursor:zoom-in}figure img+img{position:absolute;width:25%;aspect-ratio:1;right:9px;bottom:9px;border:2px solid white;border-radius:10px}strong{font-size:20px}b{color:#65dfce}.warn{color:#ffb379}footer{margin-top:14px}dialog{background:#121c27;color:white;border:1px solid #567;max-width:94vw}dialog img{max-height:76vh;width:auto;max-width:87vw;aspect-ratio:auto;cursor:zoom-out}dialog::backdrop{background:#000c}#msg{color:#ffbb82}
+</style>
+<header><h1>Jurnal facial</h1><a href="../">Înapoi la camere</a></header>
+<p>Intel 0095 decide pe două cadre. Large este doar pentru comparație. O decizie transmisă nu confirmă deschiderea fizică. Evaluările tale rămân locale și nu modifică galeria.</p>
+<nav><select id="filter" aria-label="Filtru"><option value="all">Toate probele</option><option value="sent">Transmise către automatizare</option><option value="diff">Modele în dezacord</option><option value="no">Respinse</option><option value="pending">Neevaluate</option><option value="wrong">Greșite</option></select><button id="refresh">Actualizează</button><small id="count"></small></nav>
+<div id="msg" role="status"></div><main></main><button id="more" hidden>Mai vechi</button>
+<dialog><button>Închide</button><img alt="Imagine mărită"></dialog>
+<script>
+const $=q=>document.querySelector(q),main=$('main'),dlg=$('dialog'),msg=$('#msg'),more=$('#more'),filter=$('#filter');
+let rows=[];
+function el(p,t,v,c){let e=document.createElement(t);if(v!=null)e.textContent=v;if(c)e.className=c;p.append(e);return e}
+function photo(p,url,alt){let im=el(p,'img');im.loading='lazy';im.alt=alt;im.src=url;im.onclick=()=>{dlg.querySelector('img').src=url;dlg.showModal()}}
+dlg.onclick=()=>dlg.close();
+function show(){
+ main.replaceChildren();let visible=0;
+ for(let r of rows){
+ let l=r.large,diff=l&&l.name&&r.name&&r.name!==l.name;
+ if(!({all:true,sent:r.sent,diff,no:r.status==='rejected',pending:!r.vote,wrong:r.vote==='wrong'})[filter.value])continue;
+ visible++;let a=el(main,'article'),fig=el(a,'figure');photo(fig,'scene/'+r.id,'Cadru complet');if(r.w)photo(fig,'face/'+r.id,'Față');
+ let s=el(a,'section');el(s,'time',new Date(r.ts*1000).toLocaleString('ro-RO')+' · '+r.camera);
+ el(s,'div',r.sent?'Transmis către automatizare':r.status==='first'?'Prima confirmare':r.status==='pair'?'Netransmis':'Respins',r.sent?'':'warn');
+ el(s,'strong','Intel · '+(r.name||'Necunoscut'));el(s,'div',r.ms+' ms · '+r.w+' × '+r.h+' px · '+r.route);
+ if(r.best){el(s,'div','Primul candidat · '+r.best+' '+r.cos.toFixed(3));el(s,'div','Al doilea · '+r.second+' '+(r.cos-r.margin).toFixed(3)+' · Δ '+r.margin.toFixed(3))}
+ el(s,'b',l?'Large · '+(l.name||'Necunoscut')+' · '+l.ms+' ms · '+l.score:'Large · fără rezultat',diff?'warn':'');
+ el(s,'div',diff?'Verifică diferența dintre modele':'','warn');el(s,'small','Eveniment '+r.event);
+ let f=el(s,'footer');for(let [v,title] of [['correct','Corect'],['wrong','Greșit'],['reset','Anulează']]){
+ let b=el(f,'button',title,v==='wrong'?'bad':'');b.setAttribute('aria-pressed',String(r.vote===v));
+ b.onclick=async()=>{try{let res=await fetch('vote/'+r.id+'/'+v,{method:'POST',headers:{'X-Review':'1'}});if(!res.ok)throw Error();r.vote=v==='reset'?null:v;show()}catch{msg.textContent='Evaluarea nu s-a salvat.'}}}
+ }
+ $('#count').textContent=visible+' din '+rows.length+' probe încărcate';
+ if(!visible)el(main,'p',rows.length?'Nicio probă cu acest filtru pe paginile încărcate.':'Încă nu sunt probe. Actualizează după o trecere prin fața camerei.')
+}
+async function load(reset){try{let r=await fetch('rows'+(reset?'':'?before='+rows.at(-1).id));if(!r.ok)throw Error();let page=await r.json();rows=reset?page:rows.concat(page);more.hidden=page.length<40;msg.textContent='';show()}catch{msg.textContent='Jurnal indisponibil. Reîncearcă după pornirea modelelor.'}}
+filter.onchange=show;more.onclick=()=>load(false);$('#refresh').onclick=()=>load(true);load(true)
+</script></html>

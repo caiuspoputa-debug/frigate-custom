@@ -1,4 +1,4 @@
-name: Verify lab
+name: Verify Custom
 on: [push, workflow_dispatch]
 permissions:
   contents: read
@@ -14,57 +14,8 @@ jobs:
           python3 -m venv /tmp/check
           /tmp/check/bin/pip install PyYAML "pydantic>=2,<3"
           /tmp/check/bin/python test_retry.py
-          /tmp/check/bin/python test_gallery.py
           /tmp/check/bin/python test_recheck.py
-      - run: docker build -t local-lab frigate_retry
-      - run: |
-          docker run --rm --network none --entrypoint python3 -i local-lab - <<'PY'
-          import frigate.embeddings
-          from frigate.config import FaceRecognitionConfig
-          from frigate.config.mqtt import MqttConfig
-          from frigate.embeddings.onnx.face_embedding import LocalArcRunner
-          from frigate.data_processing.real_time.face import FaceRealTimeProcessor
-          from frigate.embeddings.maintainer import EmbeddingMaintainer
-          import openvino
-          assert FaceRecognitionConfig(retry_diagnostics=True).retry_diagnostics
-          assert not MqttConfig(enabled=False).enabled
-          try:
-              MqttConfig(enabled=True, host="localhost")
-          except ValueError as exc:
-              assert "Local diagnostic" in str(exc)
-          else:
-              raise RuntimeError("Unexpected MQTT availability")
-          PY
-      - run: |
-          docker run --rm --entrypoint python3 -i local-lab - <<'PY'
-          import frigate.embeddings
-          import numpy as np
-          from types import SimpleNamespace
-          from frigate.config import FaceRecognitionConfig
-          from frigate.data_processing.common.face.lab import LabRecognizer,unit
-          from frigate.data_processing.real_time.face import FaceRealTimeProcessor
-          from unittest.mock import Mock
-          import cv2
-          frame=np.random.default_rng(42).integers(0,255,(128,128,3),dtype=np.uint8)
-          pts=np.float32([[40,55],[86,55],[64,75],[46,97],[82,97]])
-          for key,size in (("intel",256),("sface",128)):
-              cfg=FaceRecognitionConfig(enabled=True,lab_model=key,lab_yunet_width=64)
-              rec=LabRecognizer(SimpleNamespace(face_recognition=cfg))
-              proc=SimpleNamespace(face_config=cfg,face_detector=Mock())
-              proc.face_detector.detect.return_value=(None,np.array([[0,0,64,64,*list(pts.flatten()/2),.9]]))
-              assert FaceRealTimeProcessor._FaceRealTimeProcessor__detect_face(proc,frame,.7)==(0,0,128,128)
-              assert np.allclose(proc.lab_points,pts)
-              from frigate.data_processing.common.face.lab import target
-              v=unit(rec.face_embedder([target(frame,pts,key=="intel")])[0])
-              assert len(v)==size
-              rec.mean_embs={"A":v,"B":-v}
-              assert rec.classify(frame,pts) is None
-              cfg.lab_min_cosine=.9
-              cfg.lab_min_margin=.2
-              assert rec.classify(frame,pts)[0]=="A"
-              rec.mean_embs["B"]=v
-              assert rec.classify(frame,pts) is None
-          PY
+          python3 test_access.py
       - run: docker build -t local-diagnostic frigate_diagnostic
       - run: |
           docker run --rm --network none --entrypoint python3 -i local-diagnostic - <<'PY'
@@ -90,7 +41,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: python3 sync_standalone.py && git diff --exit-code -- frigate_custom
       - run: docker build -t local-custom frigate_custom
       - run: docker run --rm --network none --entrypoint python3 local-custom -m compileall -q frigate standalone.py
       - run: |
@@ -101,11 +51,11 @@ jobs:
           from unittest.mock import patch
           from frigate.config import FaceRecognitionConfig
           from frigate.config.mqtt import MqttConfig
-          from frigate.data_processing.common.face.lab import LabRecognizer
+          from frigate.data_processing.common.face.recognizers import GalleryRecognizer
           from frigate.data_processing.real_time.face import FaceRealTimeProcessor
           from standalone import start
           import json
-          assert FaceRecognitionConfig(lab_model="intel",lab_full_retry=True).lab_full_retry
+          assert FaceRecognitionConfig(custom_model="intel",custom_full_retry=True).custom_full_retry
           assert not MqttConfig(enabled=False).enabled
           try:
               MqttConfig(enabled=True,host="broker")
@@ -130,6 +80,29 @@ jobs:
               observer.evaluate((0,0,1280,720),np.zeros((1080,1280),dtype=np.uint8),detector,ranker,42)
               fmt,*values=log.call_args.args
               assert "sample=42 face_px=50x64 area_px2=3200 frame_px=1280x720" in fmt % tuple(values)
+          from frigate.data_processing.common.face.primary import Primary
+          from frigate.data_processing.common.face.journal import Store
+          import time
+          prim=Primary.__new__(Primary)
+          prim.cfg=SimpleNamespace(detection_threshold=.7,retry_unknown_seconds=1,retry_known_seconds=10)
+          prim.tracks={}
+          prim.det,prim.rec,prim.tasks=detector,ranker,Mock()
+          prim.rec.runner_up="alternate"
+          prim.min_area=1800
+          prim.camera="entry"
+          prim.store=Store("/tmp/test.db")
+          obj=dict(camera="entry",id="sample",label="person",box=[0,0,1280,720],frame_time=time.time()-.5,false_positive=False)
+          image=np.zeros((1080,1280),dtype=np.uint8)
+          assert prim.inspect(obj,image) is None
+          assert prim.inspect(obj,image) is None
+          obj["frame_time"]+=.25
+          assert prim.inspect(obj,image)["name"]=="example"
+          assert prim.inspect(obj,image) is None
+          assert len(prim.store.page(100))==2
+          from standalone import configure_journal
+          configure_journal()
+          assert "custom-journal/" in Path("/opt/frigate/web/index.html").read_text()
+          assert "location ^~ /custom-journal/" in Path("/usr/local/nginx/conf/nginx.conf").read_text()
           original=Path("/config/config.yml")
           original.write_text(original.read_text()+"detectors:\n  coral:\n    type: edgetpu\n    device: usb\nface_recognition:\n  enabled: true\n  model_size: large\n")
           for mode in ("preview","active","handover"):
@@ -141,7 +114,7 @@ jobs:
               from frigate.config import FrigateConfig
               config=FrigateConfig.load()
               assert config.mqtt.enabled == (mode!="preview")
-              assert config.face_recognition.lab_model==("native" if mode=="handover" else "intel")
+              assert config.face_recognition.custom_model==("native" if mode=="handover" else "intel")
               if mode=="handover":
                   assert config.face_recognition.model_size=="large"
                   assert config.detectors["coral"].type=="edgetpu"

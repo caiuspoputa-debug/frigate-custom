@@ -32,7 +32,7 @@ models = {
     "intel.bin": (intel+"bin","953bb75f16d4e7faa0a19700871e6107726cb83e0e062215a841848335694a1e274c61efacab81b4d240d935fe30efda"),
 }
 names = ["small", "large", "sface", "intel"]
-lab = "http://ccc84268-frigate-retry:5000/api/"
+source_api = "http://ccc84268-frigate-custom:5000/api/"
 session = requests.Session()
 session.trust_env = False
 stop = False
@@ -189,9 +189,9 @@ def gallery(root, embed, indices=range(4)):
 
 
 def get(path,params):
-    r=session.get(lab+path,params=params,timeout=(2,5),allow_redirects=False)
+    r=session.get(source_api+path,params=params,timeout=(2,5),allow_redirects=False)
     if r.status_code!=200 or r.headers.get("X-Frigate-Offline")=="true":
-        raise RuntimeError("Lab HTTP/offline "+str(r.status_code))
+        raise RuntimeError("Custom HTTP/offline "+str(r.status_code))
     return r
 
 
@@ -339,7 +339,7 @@ def run():
         cam=opt["camera"]
         if not re.fullmatch(r"[a-zA-Z0-9_-]+",cam) or cam=="camera_test":
             raise ValueError("Set camera in app options")
-        print("MULTI source Custom Lab",frame(cam)[0].shape)
+        print("MULTI source Custom Autonomous",frame(cam)[0].shape)
     fetch(cache)
     rec,det,embed=initialize(cache)
     test=np.random.default_rng(42).integers(0,255,(128,128,3),dtype=np.uint8)

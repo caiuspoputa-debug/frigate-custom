@@ -1,7 +1,7 @@
 from enum import Enum
 from typing import Literal
 
-from pydantic import ConfigDict, Field, field_validator
+from pydantic import model_validator, ConfigDict, Field, field_validator
 
 from .base import FrigateBaseModel
 
@@ -253,11 +253,23 @@ class CameraSemanticSearchConfig(FrigateBaseModel):
 
 
 class FaceRecognitionConfig(FrigateBaseModel):
-    lab_model: Literal["native","small","large","intel","sface"] = "native"
-    lab_min_cosine: float | None = Field(default=None, ge=0, le=1)
-    lab_min_margin: float | None = Field(default=None, ge=0, le=2)
-    lab_yunet_width: int = Field(default=0, ge=0, le=4096, strict=True)
-    lab_full_retry: bool = Field(default=False, strict=True)
+    @model_validator(mode="before")
+    @classmethod
+    def legacy_options(cls, data):
+        if not isinstance(data, dict):
+            return data
+        data=dict(data)
+        for option in ("model","min_cosine","min_margin","yunet_width","full_retry"):
+            previous="lab"+"_"+option
+            if previous in data:
+                data.setdefault("custom_"+option,data.pop(previous))
+        return data
+
+    custom_model: Literal["native","small","large","intel","sface"] = "native"
+    custom_min_cosine: float | None = Field(default=None, ge=0, le=1)
+    custom_min_margin: float | None = Field(default=None, ge=0, le=2)
+    custom_yunet_width: int = Field(default=0, ge=0, le=4096, strict=True)
+    custom_full_retry: bool = Field(default=False, strict=True)
     retry_diagnostics: bool = Field(default=False, strict=True)
     arcface_openvino_cpu: bool = Field(default=False, strict=True)
     retry_cameras: list[str] = Field(default_factory=list)

@@ -1,6 +1,6 @@
 # Frigate Diagnostic
 
-Compară FaceNet Small cu ArcFace Large pe aceeași imagine aliniată. Este o aplicație separată de Frigate Custom Lab și de Frigate original. Nu o porni în paralel cu alt diagnostic identic.
+Compară FaceNet Small cu ArcFace Large pe aceeași imagine aliniată. Este o aplicație separată de Frigate Custom Autonomous și de Frigate original. Nu o porni în paralel cu alt diagnostic identic.
 
 ## Înainte de pornire
 

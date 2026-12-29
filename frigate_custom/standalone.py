@@ -32,11 +32,10 @@ def seed_faces(src, dst):
 
 def prepare(data,preview,camera):
     cameras=data.get("cameras") or {}
-    if not cameras or any(host in str(data) for host in ("ccab4aaf-frigate","ccc84268-frigate-retry")):
+    if not cameras or any(host in str(data) for host in ("ccab4aaf-frigate","ccc84268-frigate-")):
         raise ValueError("Missing or dependent source")
     face=data.setdefault("face_recognition",{})
-    face.pop("lab_read_gallery",None)
-    face.update(enabled=True,lab_model="intel",lab_full_retry=True,lab_yunet_width=640,
+    face.update(enabled=True,custom_model="intel",custom_full_retry=True,custom_yunet_width=640,
                 retry_diagnostics=True)
     if camera:
         if camera not in cameras:
@@ -58,13 +57,13 @@ def prepare(data,preview,camera):
         data["mqtt"]={"enabled":False}
         face["save_attempts"]=0
         # Diagnostic operating point only. Never copy these values to production.
-        face.update(lab_min_cosine=.55,lab_min_margin=.25,recognition_threshold=.55,unknown_score=.50)
+        face.update(custom_min_cosine=.55,custom_min_margin=.25,recognition_threshold=.55,unknown_score=.50)
     return data
 
 def handover(data,camera):
     if not camera or camera not in (data.get("cameras") or {}):
         raise ValueError("Select an existing camera")
-    if any(host in str(data) for host in ("ccab4aaf-frigate","ccc84268-frigate-retry")):
+    if any(host in str(data) for host in ("ccab4aaf-frigate","ccc84268-frigate-")):
         raise ValueError("Dependent source")
     if not any(d.get("type")=="edgetpu" and d.get("device","usb")=="usb"
                for d in data.get("detectors",{}).values()):
@@ -72,7 +71,7 @@ def handover(data,camera):
     if not data["mqtt"].setdefault("enabled",True):
         raise ValueError("Source MQTT disabled")
     face=data["face_recognition"]
-    if not face.get("enabled") or face.get("lab_model","native")!="native":
+    if not face.get("enabled") or face.get("custom_model","native")!="native":
         raise ValueError("Native recognition required")
     return data
 
@@ -116,6 +115,37 @@ def migrate(config,preview,camera,mode=None):
     tmp.replace(target)
     marker.write_text(mode)
 
+def configure_journal():
+    path=Path("/usr/local/nginx/conf/nginx.conf")
+    src=path.read_text()
+    if "location ^~ /custom-journal/" in src:
+        return
+    anchor="        include listen.conf;"
+    if src.count(anchor)!=1:
+        raise RuntimeError("Unexpected nginx configuration")
+    src=src.replace(anchor,anchor+"""
+        location ^~ /custom-journal/ {
+            allow 172.30.32.2;
+            deny all;
+            if ($http_x_ingress_path = "") { return 403; }
+            client_max_body_size 1k;
+            access_log off;
+            proxy_pass http://127.0.0.1:8764/;
+        }""")
+    path.write_text(src)
+    index=Path("/opt/frigate/web/index.html")
+    html=index.read_text()
+    if 'custom-journal/' not in html:
+        index.write_text(html.replace("</body>", """<script>
+        if (window.baseUrl && window.baseUrl.includes('/api/hassio_ingress/')) {
+          const link=document.createElement('a');
+          link.href=window.baseUrl+'custom-journal/';
+          link.textContent='Jurnal facial';
+          link.style.cssText='position:fixed;right:15px;bottom:32px;background:#075d59;color:white;padding:8px 13px;border-radius:20px;z-index:90;font:600 14px system-ui';
+          document.body.appendChild(link);
+        }
+        </script></body>"""))
+
 def start():
     options=json.loads(Path("/data/options.json").read_text())
     preview=options["mode"]=="preview"
@@ -125,7 +155,11 @@ def start():
     migrate(cfg,preview,options.get("preview_camera",""),options["mode"])
     if options["mode"]=="handover":
         handover(YAML().load((cfg/"config.yml").read_text(encoding="utf8")),options["preview_camera"])
-        print("CUSTOM native control, Intel diagnostics only",flush=True)
+        if options.get("intel_primary") is True:
+            configure_journal()
+            print("CUSTOM Intel control, Large diagnostics only",flush=True)
+        else:
+            print("CUSTOM native control, Intel diagnostics only",flush=True)
     storage=Path("/data/custom-media")
     storage.mkdir(exist_ok=True)
     dest=Path("/media/frigate")

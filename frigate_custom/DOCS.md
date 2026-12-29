@@ -1,6 +1,6 @@
 # Frigate Custom Autonomous
 
-Aplicație separată bazată pe Frigate 0.18.4 pentru amd64. Nu apelează API-ul altui Frigate. Pornește manual și utilizează fluxurile directe sau go2rtc local din propria configurație. Are propriile fișiere de configurare, bază de date și stocare persistentă. Nu necesită Custom Lab sau diagnosticul.
+Aplicație separată bazată pe Frigate 0.18.4 pentru amd64. Nu apelează API-ul altui Frigate. Pornește manual și utilizează fluxurile directe sau go2rtc local din propria configurație. Are propriile fișiere de configurare, bază de date și stocare persistentă. Nu necesită alte aplicații de diagnostic.
 
 ## Migrare locală
 
@@ -11,9 +11,9 @@ Aplicație separată bazată pe Frigate 0.18.4 pentru amd64. Nu apelează API-ul
 
 ## Recunoaștere
 
-Intel 0095 CPU este ales la import. YuNet încearcă lățimea 640, apoi cadrul nativ la incertitudine. Rezultatele contradictorii se resping. Reîncercările pentru camera de test sunt la 1 și 10 secunde. În preview, 0,55 cosinus și 0,25 diferență între primii doi sunt valori experimentale folosite pentru măsurători. Nu sunt praguri validate de acces. În active nu se transferă aceste valori. Fără lab_min_cosine și lab_min_margin calibrate în configurația activă, Intel nu etichetează. Se aplică suplimentar pragurile Frigate. Câmpul score nu este un procent. Fluxul cu reverificare include model, cos, margin și route în mesajul de tip face. Nu activa o automatizare de acces pe baza vechilor procente.
+Intel 0095 CPU este ales la import. YuNet încearcă lățimea 640, apoi cadrul nativ la incertitudine. Rezultatele contradictorii se resping. Reîncercările pentru camera de test sunt la 1 și 10 secunde. În preview, 0,55 cosinus și 0,25 diferență între primii doi sunt valori experimentale folosite pentru măsurători. Nu sunt praguri validate de acces. În active nu se transferă aceste valori. Fără custom_min_cosine și custom_min_margin calibrate în configurația activă, Intel nu etichetează. Se aplică suplimentar pragurile Frigate. Câmpul score nu este un procent. Fluxul cu reverificare include model, cos, margin și route în mesajul de tip face. Nu activa o automatizare de acces pe baza vechilor procente.
 
-Modelul se alege din face_recognition.lab_model. Small folosește FaceNet nativ și scor Frigate. Large folosește ArcFace și este mai lent pe CPU în proba inițială. SFace este rapid și necesită calibrare proprie. Intel 0095 a oferit cea mai mică latență de clasificare în probele inițiale și are nevoie de praguri proprii. native respectă model_size. lab_full_retry și lab_yunet_width controlează reverificarea pentru Intel și SFace cu YuNet. Verifică jurnalul CUSTOM și FACE_DIAG. Nu conecta rezultatele neverificate la controlul accesului.
+Modelul se alege din face_recognition.custom_model. Small folosește FaceNet nativ și scor Frigate. Large folosește ArcFace și este mai lent pe CPU în proba inițială. SFace este rapid și necesită calibrare proprie. Intel 0095 a oferit cea mai mică latență de clasificare în probele inițiale și are nevoie de praguri proprii. native respectă model_size. custom_full_retry și custom_yunet_width controlează reverificarea pentru Intel și SFace cu YuNet. Verifică jurnalul CUSTOM și FACE_DIAG. Nu conecta rezultatele neverificate la controlul accesului.
 
 ## Handover cu Coral USB
 
@@ -34,3 +34,13 @@ Pentru comparație folosește intrări `NATIVE_TEST` și `INTEL_TEST` cu acelaș
 Modul handover încarcă toate camerele din original.yml și păstrează detectorul Coral USB, modelul facial nativ, pragurile și MQTT. Nu folosește profilul experimental active. Setează preview_camera pentru a limita comparația Intel la camera aleasă. Oprește mai întâi instanța care utilizează același Coral și client MQTT. La schimbarea modului se păstrează separat configurațiile existente. Nu edita fișierele când aplicația rulează.
 
 Procesarea Intel este separată, cu cel mult o probă nouă pe secundă. Nu controlează accesul și nu publică rezultate. Consultă INTEL_TEST în jurnalele locale, care pot conține nume. Rezultatele native continuă prin traseul Frigate obișnuit. Configurează integrarea Home Assistant către noua instanță. La revenire oprește Custom înainte de pornirea instanței originale și restaurează URL-ul integrării. Nu se transferă istoricul sau baza de date a celeilalte instanțe.
+
+## Intel principal în modul handover
+
+Activează intel_primary în opțiunile aplicației numai după configurarea automatizării. Implicit este dezactivat. Profilul necesită model_size large pentru diagnostic și detectorul de persoane Coral. Funcționează numai pe preview_camera. Pentru această opțiune, singurele rezultate faciale MQTT de acces sunt cele Intel. Păstrează regulile de autorizare și temporizarea în Home Assistant.
+
+YuNet caută fața la lățimea 640, apoi la rezoluție integrală dacă e nevoie. Pentru fiecare eveniment, două probe succesive distincte la cel mult 1,5 s distanță trebuie să indice același nume, cosinus de minimum 0,70 și diferență de minimum 0,35 la ambele probe. Se resping cadrele vechi. O lipsă a feței invalidează perechea. Reîncercările folosesc retry_unknown_seconds și retry_known_seconds, cu minimum 10 s după confirmare. Large compară asincron același decupaj, fără drept de publicare. Nu există protecție validată contra fotografiilor sau înregistrărilor. Testează cu persoane înscrise și neînscrise.
+
+Pe tracked_object_update verifică type face, model intel_0095, confirmed true, frames 2, cos, margin, timestamp proaspăt, id, camera și name. score și cos reprezintă cel mai mic cosinus din pereche. Nu sunt procente. Oprește automatizarea înainte să schimbi profilul dacă nu ai verificat filtrarea.
+
+În interfața Home Assistant deschide Jurnal facial. Imaginile de la poartă, decupajele și evaluările rămân în /data/face-review.sqlite, accesibil prin Ingress. Retenția este de șapte zile, cu maxim 512 MiB de imagini, întâi se elimină cele mai vechi. Nu se arhivează cadrele fără față utilizabilă. Mesajul transmis nu certifică deschiderea mecanică. Evaluările Corect și Greșit privesc decizia Intel și nu modifică galeria. Poți anula o evaluare. Nu expune interfața internă 5000 în rețea.

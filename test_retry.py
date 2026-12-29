@@ -1,11 +1,11 @@
-"""Run from the directory above frigate_retry with Python 3.11+, PyYAML and Pydantic 2."""
+"""Run from the directory above frigate_custom with Python 3.11+, PyYAML and Pydantic 2."""
 import ast, datetime, json, logging, unittest
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
 import yaml
 from pydantic import BaseModel, ConfigDict, ValidationError
-root=Path(__file__).parent/'frigate_retry'
+root=Path(__file__).parent/'frigate_custom'
 class FrigateBaseModel(BaseModel):
     model_config=ConfigDict(extra='forbid',protected_namespaces=())
 exec((root/'frigate/config/classification.py').read_text(encoding='utf8').replace('from .base import FrigateBaseModel',''))
@@ -21,7 +21,7 @@ def extract(path,name,methods):
             exec(ast.unparse(n),globals())
 extract('data_processing/real_time/face.py','FaceRealTimeProcessor',{'_retry_interval','needs_face_frame','process_frame','weighted_average','expire_object'})
 extract('embeddings/maintainer.py','EmbeddingMaintainer',{'_process_frame_updates'})
-time=NS(monotonic=lambda:time.now)
+time=NS(monotonic_ns=lambda:1,monotonic=lambda:time.now)
 logger=logging.getLogger('test')
 TrackedObjectUpdateTypesEnum=NS(face='face')
 EventMetadataTypeEnum=NS(sub_label=NS(value='sub_label'))
@@ -40,6 +40,8 @@ class Retry(unittest.TestCase):
         f.face_config=FaceRecognitionConfig(enabled=True,retry_cameras=["cam"],retry_unknown_seconds=10,retry_known_seconds=60)
         cam=NS(face_recognition=NS(enabled=True,min_area=750),type='generic',frame_shape_yuv=())
         f.config=NS(cameras={'cam':cam},classification=NS(custom={}))
+        f.primary=None
+        f.observer=None
         f.metrics=Mock()
         f.faces_per_second=Mock()
         f.last_face_probe={}
@@ -153,7 +155,7 @@ class Retry(unittest.TestCase):
         src=(root/"frigate/config/mqtt.py").read_text(encoding="utf8")
         exec("\n".join(line for line in src.splitlines() if not line.startswith(("from frigate","from ."))),ns)
         self.assertFalse(ns["MqttConfig"](enabled=False).enabled)
-        with self.assertRaisesRegex(ValidationError,"Local diagnostic"):
+        with self.assertRaisesRegex(ValidationError,"Preview requires"):
             ns["MqttConfig"](enabled=True,host="localhost")
     def test_diagnostics(self):
         global resource

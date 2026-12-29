@@ -1,4 +1,4 @@
-"""Optional, isolated gallery recognizers for the lab."""
+"""Optional, isolated gallery recognizers for Custom."""
 import hashlib
 import logging
 from pathlib import Path
@@ -34,7 +34,7 @@ def fetch(cache, files):
             return h.hexdigest() == expected
         if dest.is_file() and valid(dest):
             continue
-        logger.info("LAB download %s", name)
+        logger.info("Custom download %s", name)
         tmp = dest.with_suffix(".partial")
         for attempt in range(3):
             try:
@@ -78,14 +78,14 @@ def target(img, pts, intel_mode):
 
 
 
-class LabRecognizer(ArcFaceRecognizer):
+class GalleryRecognizer(ArcFaceRecognizer):
     def __init__(self, config):
         FaceRecognizer.__init__(self, config)
         self.mean_embs = {}
         self.model_builder_queue = None
-        self.intel = config.face_recognition.lab_model == "intel"
+        self.intel = config.face_recognition.custom_model == "intel"
         self.lock = threading.RLock()
-        cache = Path(MODEL_CACHE_DIR)/"lab_models"
+        cache = Path(MODEL_CACHE_DIR)/"custom_models"
         fetch(cache, ("intel.xml","intel.bin") if self.intel else ("sface.onnx",))
         if self.intel:
             import openvino as ov
@@ -125,11 +125,11 @@ class LabRecognizer(ArcFaceRecognizer):
                             reverse=True)
         except (ValueError,cv2.error):
             return None
-        (cos,label),(second,_) = scores[:2]
+        (cos,label),(second,self.runner_up) = scores[:2]
         cfg = self.config.face_recognition
         margin = cos-second
         if cfg.retry_diagnostics:
-            logger.info("FACE_DIAG model=%s cos=%.5f margin=%.5f",cfg.lab_model,cos,margin)
+            logger.info("FACE_DIAG model=%s cos=%.5f margin=%.5f",cfg.custom_model,cos,margin)
         return label,min(1.0,cos),margin
 
     def classify(self, face_image, points=None):
@@ -138,8 +138,8 @@ class LabRecognizer(ArcFaceRecognizer):
             return None
         label,cos,margin = ranked
         cfg = self.config.face_recognition
-        if (cfg.lab_min_cosine is None or cfg.lab_min_margin is None or
-            cos<cfg.lab_min_cosine or margin<=cfg.lab_min_margin):
+        if (cfg.custom_min_cosine is None or cfg.custom_min_margin is None or
+            cos<cfg.custom_min_cosine or margin<=cfg.custom_min_margin):
             return None
-        # The downstream lab thresholds are also on the raw cosine scale.
+        # The downstream Custom thresholds are also on the raw cosine scale.
         return label,min(1.0,cos)

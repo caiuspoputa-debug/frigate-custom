@@ -1,3 +1,7 @@
+# 0.18.4-4
+
+Use the autonomous internal feed.
+
 # 0.18.4-3
 
 YuNet și Intel 0095 pe aceleași cadre la patru setări. Se păstrează comparația anterioară prin benchmark four_models.
@@ -8,4 +12,4 @@ Eșantionare periodică independentă de evenimente, implicit la 3 secunde. Jurn
 
 # 0.18.4-1
 
-Prima versiune de laborator pentru compararea succesivă a FaceNet, ArcFace, SFace și Intel 0095 pe aceleași cadre.
+Prima versiune de diagnostic pentru compararea succesivă a FaceNet, ArcFace, SFace și Intel 0095 pe aceleași cadre.

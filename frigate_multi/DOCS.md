@@ -1,6 +1,6 @@
 # Frigate Diagnostic Multi-Model
 
-Comparație experimentală pentru amd64, cu Frigate Custom Lab din acest depozit pornit. Sursa este exclusiv API-ul intern al laboratorului pe portul 5000. Nu sunt necesare parole, acces Supervisor, porturi publicate sau MQTT. Nu există conexiune directă la camere sau la API-ul Frigate de producție. Directorul media este accesibil doar pentru citire. Configurează camera folosind cheia exactă din laborator înainte de pornire. Setarea implicită camera_test este un marcaj și blochează pornirea până la înlocuire.
+Comparație experimentală pentru amd64, cu Frigate Custom Autonomous din acest depozit pornit. Sursa este exclusiv API-ul intern al Custom Autonomous pe portul 5000. Nu sunt necesare parole, acces Supervisor, porturi publicate sau MQTT. Citește imaginile camerei din API-ul intern Custom. Directorul media este accesibil doar pentru citire. Configurează camera folosind cheia exactă din Custom Autonomous înainte de pornire. Setarea implicită camera_test este un marcaj și blochează pornirea până la înlocuire.
 
 ## YuNet și Intel 0095
 
@@ -12,7 +12,7 @@ Pentru comparația anterioară alege benchmark: four_models.
 
 ## Utilizare
 
-1. Confirmă că Frigate Custom Lab primește cadre, că există cel puțin două persoane înscrise în galeria locală standard și că ai permisiunea să folosești imaginile pentru acest test.
+1. Confirmă că Frigate Custom Autonomous primește cadre, că există cel puțin două persoane înscrise în galeria locală standard și că ai permisiunea să folosești imaginile pentru acest test.
 2. În Configurare completează camera și durata în minute. Pornește manual. Oprește alte comparații pe durata probei pentru a reduce concurența pe CPU. Urmărește CPU, RAM și cadrele sărite ale instanței principale. Procesele au prioritate redusă, dar consumul de resurse nu este zero.
 3. Prima pornire descarcă aproximativ 454 MB din sursele originale și verifică amprentele fișierelor. Aplicația citește în memorie imaginile înscrise în /media/frigate/clips/faces, ignoră train și calculează separat cele patru galerii. Verifică MULTI GALLERY și MULTI READY în jurnal. Durata începe după pregătire.
 4. Aplicația cere un cadru la fiecare active_seconds (implicit 3 secunde), indiferent de evenimente. idle_seconds rămâne opțional pentru compatibilitate și este ignorat. Dacă analiza întârzie, rămâne în așteptare doar ultimul cadru. Jurnalul MULTI ACTIVE indică intervalul recent în milisecunde (gap_ms), cadrele înlocuite (dropped), cererile ratate (missed) și erorile.

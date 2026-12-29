@@ -93,30 +93,37 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
 
         self.label_map: dict[int, str] = {}
 
-        choice = self.face_config.lab_model
+        choice = self.face_config.custom_model
         if choice == "native":
             choice = self.face_config.model_size
-        self.lab_extra = choice in ("intel", "sface")
-        if self.lab_extra:
-            from frigate.data_processing.common.face.lab import LabRecognizer
-            self.recognizer = LabRecognizer(self.config)
+        self.custom_extra = choice in ("intel", "sface")
+        if self.custom_extra:
+            from frigate.data_processing.common.face.recognizers import GalleryRecognizer
+            self.recognizer = GalleryRecognizer(self.config)
         elif choice == "small":
             self.recognizer = FaceNetRecognizer(self.config)
         else:
             self.recognizer = ArcFaceRecognizer(self.config)
 
-        if choice == "intel" and self.face_config.lab_full_retry:
+        if choice == "intel" and self.face_config.custom_full_retry:
             cv2.setNumThreads(2)
         logger.info("CUSTOM recognizer=%s width=%s recheck=%s", choice,
-                    self.face_config.lab_yunet_width, self.face_config.lab_full_retry)
+                    self.face_config.custom_yunet_width, self.face_config.custom_full_retry)
         self.recognizer.build()
         self.observer=None
+        self.primary=None
         options=Path("/data/options.json")
         if options.is_file():
             settings=json.loads(options.read_text())
             if settings.get("mode")=="handover":
-                if self.lab_extra:
+                if self.custom_extra:
                     raise ValueError("Handover requires a native recognizer")
+                if settings.get("intel_primary") is True:
+                    if choice!="large" or not self.requires_face_detection:
+                        raise ValueError("Intel primary requires Large diagnostics and manual face detection")
+                    from frigate.data_processing.common.face.primary import Primary
+                    self.primary=Primary(settings["preview_camera"],self.config,self.recognizer)
+                    return
                 try:
                     from frigate.data_processing.common.face.observer import IntelObserver
                     self.observer=IntelObserver(settings["preview_camera"],self.config)
@@ -169,7 +176,7 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
             return None
 
         height,width=input.shape[:2]
-        cap=self.face_config.lab_yunet_width
+        cap=self.face_config.custom_yunet_width
         ratio=min(1.,MAX_DETECTION_HEIGHT/height,cap/width if cap else 1.)
         if ratio<1:
             input=cv2.resize(input,(max(1,round(width*ratio)),max(1,round(height*ratio))),
@@ -195,7 +202,7 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
             if face is None or area(bbox)>area(face):
                 face=bbox
                 pts=potential_face[4:14].reshape(5,2)
-                self.lab_points=np.float32(pts*[sx,sy]-bbox[:2])
+                self.custom_points=np.float32(pts*[sx,sy]-bbox[:2])
 
         return face
 
@@ -210,6 +217,8 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
                 else self.face_config.retry_unknown_seconds)
 
     def needs_face_frame(self, obj: dict[str, Any]) -> bool:
+        if self.primary is not None:
+            return self.config.cameras[obj["camera"]].face_recognition.enabled and self.primary.needs(obj)
         # Video updates continue even if Frigate has no new event to publish.
         if (obj.get("label") != "person" or obj.get("false_positive")
                 or obj.get("end_time") is not None
@@ -238,6 +247,19 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
         # don't run for non person objects
         if obj_data.get("label") != "person":
             logger.debug("Not processing face for a non person object.")
+            return
+
+        if self.primary is not None:
+            try:
+                decision=self.primary.inspect(obj_data,frame)
+                if decision:
+                    self.requestor.send_data("tracked_object_update",json.dumps(decision))
+                    self.primary.store.update(decision["review"],"sent",1)
+                    self.sub_label_publisher.publish((id,decision["name"],decision["score"]),
+                                                     EventMetadataTypeEnum.sub_label.value)
+            except Exception:
+                self.primary.tracks.pop(id,None)
+                logger.exception("INTEL_PRIMARY processing failed")
             return
 
         sample = time.monotonic_ns()
@@ -278,7 +300,7 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
         native_start = time.monotonic()
         face: dict[str, Any] | None = None
 
-        paired = (getattr(self,"lab_extra",False) and self.face_config.lab_full_retry
+        paired = (getattr(self,"custom_extra",False) and self.face_config.custom_full_retry
                   and self.requires_face_detection)
         if paired:
             from frigate.data_processing.common.face.recheck import resolve
@@ -323,13 +345,13 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
                 crop = bgr[y0:y1,x0:x1]
                 return box,crop,self.recognizer.rank(crop,pts)
 
-            minimum = cfg.lab_min_cosine
+            minimum = cfg.custom_min_cosine
             if minimum is not None:
                 minimum = max(minimum,cfg.recognition_threshold,cfg.unknown_score+1e-8)
-            match,route = resolve(probe,cfg.lab_yunet_width,width,minimum,cfg.lab_min_margin)
+            match,route = resolve(probe,cfg.custom_yunet_width,width,minimum,cfg.custom_min_margin)
             if diagnostics:
                 logger.info("FACE_DIAG route=%s width=%d total_ms=%.1f",route,
-                            cfg.lab_yunet_width,1000*(time.monotonic()-started))
+                            cfg.custom_yunet_width,1000*(time.monotonic()-started))
                 stats[1] += 1
             if match is None:
                 self.__update_metrics(datetime.datetime.now().timestamp() - start)
@@ -409,9 +431,9 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
 
         if diagnostics:
             classify_start = time.monotonic()
-        if not paired and getattr(self,"lab_extra",False):
+        if not paired and getattr(self,"custom_extra",False):
             res = self.recognizer.classify(face_frame,
-                self.lab_points if self.requires_face_detection else None)
+                self.custom_points if self.requires_face_detection else None)
         elif not paired:
             res = self.recognizer.classify(face_frame)
         if diagnostics and not paired:
@@ -489,7 +511,7 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
                     "type": TrackedObjectUpdateTypesEnum.face,
                     "name": weighted_sub_label,
                     "score": weighted_score,
-                    **({"model": self.face_config.lab_model,
+                    **({"model": self.face_config.custom_model,
                         "margin": float(ranked[2]), "cos": float(ranked[1]),
                         "route": route} if paired else {}),
                     "id": id,
@@ -516,6 +538,8 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
     ) -> dict[str, Any] | None:
         if topic == EmbeddingsRequestEnum.clear_face_classifier.value:
             self.recognizer.clear()
+            if self.primary is not None:
+                self.primary.rebuild()
             return {"success": True, "message": "Face classifier cleared."}
         elif topic == EmbeddingsRequestEnum.recognize_face.value:
             img = cv2.imdecode(
@@ -590,6 +614,8 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
                 output.write(thumbnail.tobytes())
 
             self.recognizer.clear()
+            if self.primary is not None:
+                self.primary.rebuild()
             return {
                 "message": "Successfully registered face.",
                 "success": True,
@@ -644,6 +670,8 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
         return None
 
     def expire_object(self, object_id: str, camera: str) -> None:
+        if self.primary is not None:
+            self.primary.tracks.pop(object_id,None)
         stats = self.probe_stats.pop(object_id, None)
         if stats:
             logger.info("FACE_DIAG end probes=%d classifications=%d first_threshold_ms=%s", *stats[:3])

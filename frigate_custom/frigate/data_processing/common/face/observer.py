@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import cv2
 import numpy as np
 from frigate.const import MODEL_CACHE_DIR
-from .lab import LabRecognizer
+from .recognizers import GalleryRecognizer
 from .recheck import resolve
 
 logger = logging.getLogger(__name__)
@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 class IntelObserver:
     def __init__(self, camera, config):
         self.camera = camera
-        self.cfg = config.face_recognition.model_copy(update={"lab_model":"intel","retry_diagnostics":False})
+        self.cfg = config.face_recognition.model_copy(update={"custom_model":"intel","retry_diagnostics":False})
         self.min_area = config.cameras[camera].face_recognition.min_area
         self.pending = queue.Queue(1)
         self.last = 0.
@@ -39,7 +39,7 @@ class IntelObserver:
                     break
                 time.sleep(1)
             det=cv2.FaceDetectorYN.create(str(path/"facedet.onnx"),"",(320,320),.7,.3)
-            rec=LabRecognizer(SimpleNamespace(face_recognition=self.cfg))
+            rec=GalleryRecognizer(SimpleNamespace(face_recognition=self.cfg))
             for _ in range(360):
                 rec.build()
                 if len(rec.mean_embs)>=2:
@@ -58,11 +58,12 @@ class IntelObserver:
             except Exception as exc:
                 logger.warning("INTEL_TEST skipped %s",type(exc).__name__)
 
-    def evaluate(self,box,frame,det,rec,sample):
+    def evaluate(self,box,frame,det,rec,sample,primary=False):
         start=time.monotonic()
         src=cv2.cvtColor(frame,cv2.COLOR_YUV2BGR_I420)
         height,width=src.shape[:2]
         sizes=[]
+        candidates_seen=[]
         def probe(cap):
             view=cv2.resize(src,(cap,max(1,round(height*cap/width))),interpolation=cv2.INTER_AREA) if cap else src
             h,w=view.shape[:2]
@@ -90,8 +91,12 @@ class IntelObserver:
             coords,pts=candidates[0]
             a,b,c,d=coords
             sizes.append((c-a,d-b))
-            return coords,None,rec.rank(src[b:d,a:c],pts)
-        match,route=resolve(probe,640,width,.55,.25)
+            ranked=rec.rank(src[b:d,a:c],pts)
+            candidates_seen.append((coords,ranked,getattr(rec,"runner_up","")))
+            return coords,None,ranked
+        match,route=resolve(probe,640,width,.70 if primary else .55,.3499999999999999 if primary else .25)
+        if primary:
+            return src,match,route,candidates_seen
         label,cos,margin=match[2] if match else ("-",0.,0.)
         w,h=sizes[-1] if sizes and route not in ("ambiguous","conflict") else (0,0)
         logger.info("INTEL_TEST route=%s candidate=%r cos=%.4f margin=%.4f total_ms=%.1f "

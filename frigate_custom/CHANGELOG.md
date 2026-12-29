@@ -1,3 +1,7 @@
+# 0.18.4-6
+
+Optional Intel primary with two fresh confirmations, asynchronous Large and local visual review.
+
 # 0.18.4-5
 
 Compare native and Intel face sizes in source pixels using a shared sample ID and elapsed time. Only local diagnostic logs change. Retry intervals remain configurable in Frigate YAML.
