@@ -32,6 +32,35 @@ ArcFace OpenVINO CPU FP32 este opțional și global pentru Large. Confirmă în 
 
 Galeria de laborator și fișierele media din container se pot pierde la reconstruire. Nu folosi aplicația ca arhivă sau pentru a comanda accesul fizic.
 
-## Galerie temporară pentru Large
+## Galerie temporară pentru toate modelele
 
 Opțional, setează lab_read_gallery la true în face_recognition pentru a încărca galeria în memorie din aplicația standard ccab4aaf-frigate prin portul intern 5000. Folosește numai într-o rețea locală de încredere. Citirea folosește exclusiv GET, fără redirectări. Nu include directorul train. Nu copiază fotografiile în fișiere. Evenimentele de laborator pot conține etichete de identificare în baza de date proprie. Verifică numărul de identități și mostre prin FACE_DIAG gallery. La eroare de încărcare, oprește testul și verifică sursa.
+
+## Alegerea modelului în Frigate Custom Lab
+
+Integrează câmpurile în blocul existent din configurația YAML a laboratorului. Nu dubla cheia face_recognition. Repornește numai laboratorul după schimbarea modelului. Nu modifica instanța de producție. Selectorul este global. Nu încarcă fișiere arbitrare.
+
+```yaml
+face_recognition:
+  enabled: true
+  lab_model: intel
+  lab_read_gallery: true
+  retry_diagnostics: true
+  lab_yunet_width: 0
+```
+
+| lab_model | Avantaje | Limite |
+|---|---|---|
+| native | Păstrează alegerea existentă prin model_size. Valoare implicită. | Depinde de modelul configurat. |
+| small | FaceNet nativ, scor Frigate și consum de timp mai mic decât Large în proba locală. | Alinierea cu repere adaugă timp. Verifică fețele laterale și necunoscute. |
+| large | ArcFace nativ, suport opțional OpenVINO CPU și scor Frigate. | Cel mai lent pe procesorul testat. Un model mai mare nu garantează o primă alegere corectă. |
+| sface | OpenCV SFace FP32, 128 componente, rapid cu reperele YuNet. | Necesită praguri proprii. Alinierea și orientarea pot schimba mult similaritatea. |
+| intel | Intel face-reidentification-retail-0095 FP32, 256 componente, cel mai rapid clasificator în proba locală. | Necesită OpenVINO CPU, praguri proprii și validarea fețelor mici. Timpul de detecție se adaugă. |
+
+lab_yunet_width limitează lățimea regiunii persoanei, 0 păstrează lățimea fără plafon suplimentar. În Frigate, YuNet primește de regulă regiunea persoanei. În diagnosticul Multi-Model primește cadrul complet. Nu transfera automat timpul sau lățimea optimă între cele două. Dacă detectorul furnizează deja atributul face, se folosesc repere locale în loc de YuNet.
+
+Pentru intel și sface, FACE_DIAG raportează cos și margin. Fără ambele praguri lab_min_cosine și lab_min_margin, clasificatorul se abține de la etichetare. Sunt necesare cel puțin două identități. După calibrare, prima similaritate trebuie să atingă lab_min_cosine (0–1) și avantajul față de următoarea identitate să depășească lab_min_margin (0–2). Pragurile Frigate unknown_score și recognition_threshold se aplică suplimentar similarității brute. Aceasta nu este o probabilitate. Nu copia pragurile de la Small sau Large.
+
+Pentru calibrare, separă trecerile folosite la reglaj de cele folosite la validare. Include persoane înscrise și necunoscute cu acordul lor, zi și seară, la repere de distanță măsurate. Numără identificările greșite, respingerile și fețele omise pe fiecare distanță. Compară mediana și percentila 90, inclusiv detecția. Nu folosi aceste rezultate de laborator pentru autorizarea accesului.
+
+Modelele [SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface) și [Intel 0095](https://github.com/openvinotoolkit/open_model_zoo/tree/master/models/intel/face-reidentification-retail-0095) se descarcă separat cu verificarea amprentelor. Vezi și [protocolul diagnosticului](https://github.com/caiuspoputa-debug/frigate-custom/blob/main/frigate_multi/DOCS.md).

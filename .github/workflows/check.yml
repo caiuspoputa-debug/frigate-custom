@@ -34,6 +34,36 @@ jobs:
           else:
               raise RuntimeError("Unexpected MQTT availability")
           PY
+      - run: |
+          docker run --rm --entrypoint python3 -i local-lab - <<'PY'
+          import frigate.embeddings
+          import numpy as np
+          from types import SimpleNamespace
+          from frigate.config import FaceRecognitionConfig
+          from frigate.data_processing.common.face.lab import LabRecognizer,unit
+          from frigate.data_processing.real_time.face import FaceRealTimeProcessor
+          from unittest.mock import Mock
+          import cv2
+          frame=np.random.default_rng(42).integers(0,255,(128,128,3),dtype=np.uint8)
+          pts=np.float32([[40,55],[86,55],[64,75],[46,97],[82,97]])
+          for key,size in (("intel",256),("sface",128)):
+              cfg=FaceRecognitionConfig(enabled=True,lab_model=key,lab_yunet_width=64)
+              rec=LabRecognizer(SimpleNamespace(face_recognition=cfg))
+              proc=SimpleNamespace(face_config=cfg,face_detector=Mock())
+              proc.face_detector.detect.return_value=(None,np.array([[0,0,64,64,*list(pts.flatten()/2),.9]]))
+              assert FaceRealTimeProcessor._FaceRealTimeProcessor__detect_face(proc,frame,.7)==(0,0,128,128)
+              assert np.allclose(proc.lab_points,pts)
+              from frigate.data_processing.common.face.lab import target
+              v=unit(rec.face_embedder([target(frame,pts,key=="intel")])[0])
+              assert len(v)==size
+              rec.mean_embs={"A":v,"B":-v}
+              assert rec.classify(frame,pts) is None
+              cfg.lab_min_cosine=.9
+              cfg.lab_min_margin=.2
+              assert rec.classify(frame,pts)[0]=="A"
+              rec.mean_embs["B"]=v
+              assert rec.classify(frame,pts) is None
+          PY
       - run: docker build -t local-diagnostic frigate_diagnostic
       - run: |
           docker run --rm --network none --entrypoint python3 -i local-diagnostic - <<'PY'

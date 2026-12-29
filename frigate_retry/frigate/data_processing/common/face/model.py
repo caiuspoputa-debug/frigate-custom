@@ -231,6 +231,24 @@ class FaceNetRecognizer(FaceRecognizer):
 
         def build_model() -> None:
             face_embeddings_map: dict[str, list[np.ndarray]] = {}
+            if self.config.face_recognition.lab_read_gallery:
+                import time
+                try:
+                    for label, img in lab_gallery():
+                        aligned = self.align_face(img, img.shape[1], img.shape[0])
+                        emb = self.face_embedder([aligned])[0].squeeze()
+                        if not np.isfinite(emb).all():
+                            raise ValueError("Invalid embedding")
+                        face_embeddings_map.setdefault(label, []).append(emb)
+                        time.sleep(0.15)
+                    logger.info("FACE_DIAG gallery identities=%d samples=%d",
+                                len(face_embeddings_map), sum(map(len, face_embeddings_map.values())))
+                except Exception as exc:
+                    logger.error("FACE_DIAG gallery unavailable (%s)", type(exc).__name__)
+                    face_embeddings_map.clear()
+                assert self.model_builder_queue is not None
+                self.model_builder_queue.put(face_embeddings_map)
+                return
             idx = 0
 
             dir = FACE_DIR

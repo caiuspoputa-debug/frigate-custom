@@ -1,4 +1,5 @@
 from enum import Enum
+from typing import Literal
 
 from pydantic import ConfigDict, Field, field_validator
 
@@ -252,6 +253,10 @@ class CameraSemanticSearchConfig(FrigateBaseModel):
 
 
 class FaceRecognitionConfig(FrigateBaseModel):
+    lab_model: Literal["native","small","large","intel","sface"] = "native"
+    lab_min_cosine: float | None = Field(default=None, ge=0, le=1)
+    lab_min_margin: float | None = Field(default=None, ge=0, le=2)
+    lab_yunet_width: int = Field(default=0, ge=0, le=4096, strict=True)
     lab_read_gallery: bool = Field(default=False, strict=True)
     retry_diagnostics: bool = Field(default=False, strict=True)
     arcface_openvino_cpu: bool = Field(default=False, strict=True)

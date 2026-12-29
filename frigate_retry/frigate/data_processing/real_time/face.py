@@ -93,7 +93,14 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
 
         self.label_map: dict[int, str] = {}
 
-        if self.face_config.model_size == "small":
+        choice = self.face_config.lab_model
+        if choice == "native":
+            choice = self.face_config.model_size
+        self.lab_extra = choice in ("intel", "sface")
+        if self.lab_extra:
+            from frigate.data_processing.common.face.lab import LabRecognizer
+            self.recognizer = LabRecognizer(self.config)
+        elif choice == "small":
             self.recognizer = FaceNetRecognizer(self.config)
         else:
             self.recognizer = ArcFaceRecognizer(self.config)
@@ -144,16 +151,13 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
         if not self.face_detector:
             return None
 
-        # YN face detector fails at extreme definitions
-        # this rescales to a size that can properly detect faces
-        # still retaining plenty of detail
-        if input.shape[0] > MAX_DETECTION_HEIGHT:
-            scale_factor = MAX_DETECTION_HEIGHT / input.shape[0]
-            new_width = int(scale_factor * input.shape[1])
-            input = cv2.resize(input, (new_width, MAX_DETECTION_HEIGHT))
-        else:
-            scale_factor = 1
-
+        height,width=input.shape[:2]
+        cap=self.face_config.lab_yunet_width
+        ratio=min(1.,MAX_DETECTION_HEIGHT/height,cap/width if cap else 1.)
+        if ratio<1:
+            input=cv2.resize(input,(max(1,round(width*ratio)),max(1,round(height*ratio))),
+                             interpolation=cv2.INTER_AREA)
+        sx,sy=width/input.shape[1],height/input.shape[0]
         self.face_detector.setInputSize((input.shape[1], input.shape[0]))
         faces = self.face_detector.detect(input)
 
@@ -166,15 +170,15 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
             if potential_face[-1] < threshold:
                 continue
 
-            raw_bbox = potential_face[0:4].astype(np.uint16)
-            x: int = int(max(raw_bbox[0], 0) / scale_factor)
-            y: int = int(max(raw_bbox[1], 0) / scale_factor)
-            w: int = int(raw_bbox[2] / scale_factor)
-            h: int = int(raw_bbox[3] / scale_factor)
-            bbox = (x, y, x + w, y + h)
-
-            if face is None or area(bbox) > area(face):  # type: ignore[unreachable]
-                face = bbox
+            x,y,w,h=potential_face[:4]
+            bbox=(max(0,int(x*sx)),max(0,int(y*sy)),
+                  min(width,int(x*sx)+int(w*sx)),min(height,int(y*sy)+int(h*sy)))
+            if bbox[2]<=bbox[0] or bbox[3]<=bbox[1]:
+                continue
+            if face is None or area(bbox)>area(face):
+                face=bbox
+                pts=potential_face[4:14].reshape(5,2)
+                self.lab_points=np.float32(pts*[sx,sy]-bbox[:2])
 
         return face
 
@@ -322,7 +326,11 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
 
         if diagnostics:
             classify_start = time.monotonic()
-        res = self.recognizer.classify(face_frame)
+        if getattr(self,"lab_extra",False):
+            res = self.recognizer.classify(face_frame,
+                self.lab_points if self.requires_face_detection else None)
+        else:
+            res = self.recognizer.classify(face_frame)
         if diagnostics:
             now = time.monotonic()
             stats[1] += 1
