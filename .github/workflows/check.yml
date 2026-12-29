@@ -1,0 +1,35 @@
+name: Verify lab
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m venv /tmp/check
+          /tmp/check/bin/pip install PyYAML "pydantic>=2,<3"
+          /tmp/check/bin/python test_retry.py
+      - run: docker build -t local-lab frigate_retry
+      - run: |
+          docker run --rm --network none --entrypoint python3 -i local-lab - <<'PY'
+          import frigate.embeddings
+          from frigate.config import FaceRecognitionConfig
+          from frigate.config.mqtt import MqttConfig
+          from frigate.embeddings.onnx.face_embedding import LocalArcRunner
+          from frigate.data_processing.real_time.face import FaceRealTimeProcessor
+          from frigate.embeddings.maintainer import EmbeddingMaintainer
+          import openvino
+          assert FaceRecognitionConfig(retry_diagnostics=True).retry_diagnostics
+          assert not MqttConfig(enabled=False).enabled
+          try:
+              MqttConfig(enabled=True, host="localhost")
+          except ValueError as exc:
+              assert "Local diagnostic" in str(exc)
+          else:
+              raise RuntimeError("Unexpected MQTT availability")
+          PY

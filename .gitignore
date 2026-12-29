@@ -1,0 +1,11 @@
+.env
+__pycache__/
+*.pyc
+*.log
+*.db*
+*.onnx
+*.jpg
+*.webp
+*.tflite
+secrets.yaml
+config.yml
