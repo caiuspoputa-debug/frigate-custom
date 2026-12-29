@@ -92,6 +92,7 @@ jobs:
           persist-credentials: false
       - run: python3 sync_standalone.py && git diff --exit-code -- frigate_custom
       - run: docker build -t local-custom frigate_custom
+      - run: docker run --rm --network none --entrypoint python3 local-custom -m compileall -q frigate standalone.py
       - run: |
           docker run --rm --network none -v "$PWD/frigate_custom/test_standalone.py:/opt/frigate/test_standalone.py:ro" --entrypoint python3 local-custom test_standalone.py
           docker run --rm --network none --entrypoint python3 -i local-custom - <<'PY'
