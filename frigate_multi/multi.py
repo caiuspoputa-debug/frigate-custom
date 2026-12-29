@@ -1,6 +1,8 @@
 """Read-only, sequential face benchmark. No control channel or image exports."""
 import os
 import gc
+import threading
+import queue
 import re
 import sys
 import time
@@ -143,6 +145,7 @@ def initialize(cache):
 
 def gallery(root, embed):
     from frigate.data_processing.common.face.model import build_class_mean
+    labels = []
     refs = [[] for _ in names]
     samples = skipped = 0
     for folder in sorted(root.iterdir()):
@@ -176,12 +179,13 @@ def gallery(root, embed):
                 print("MULTI gallery",samples)
             time.sleep(.25)
         if batch[0]:
+            labels.append(folder.name)
             for r,b in zip(refs,batch):
                 r.append(unit(build_class_mean(b)))
     if len(refs[0])<2:
         raise RuntimeError("Need at least two enrolled identities")
     print("MULTI GALLERY",len(refs[0]),"samples",samples,"skipped",skipped)
-    return [np.stack(r) for r in refs]
+    return [np.stack(r) for r in refs], labels
 
 
 def get(path,params):
@@ -215,7 +219,7 @@ def cut(img,det):
             return crop,np.float32(b[4:14].reshape(5,2)-[x0,y0])
 
 
-def compare(crop, points, rec, embed, refs, sequence, detect_ms):
+def compare(crop, points, rec, embed, refs, labels, sequence, detect_ms):
     from frigate.data_processing.common.face.model import similarity_to_confidence
     gray=cv2.cvtColor(crop,cv2.COLOR_BGR2GRAY)
     row={"at":stamp(),"w":crop.shape[1],"h":crop.shape[0],"area":crop.shape[0]*crop.shape[1],
@@ -231,7 +235,7 @@ def compare(crop, points, rec, embed, refs, sequence, detect_ms):
         picks.append(top)
         first=float(sims[top])
         second=float(np.partition(sims,-2)[-2])
-        result={"cos":round(first,5),"margin":round(first-second,5)}
+        result={"candidate":labels[top],"cos":round(first,5),"margin":round(first-second,5)}
         if j<2:
             blur=rec.get_blur_confidence_reduction(crop)
             result["score"]=max(0.,round(float(similarity_to_confidence(first,median=.5 if j==0 else .3))-blur,2))
@@ -244,6 +248,37 @@ def compare(crop, points, rec, embed, refs, sequence, detect_ms):
 
 def stamp():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def sample_frames(camera, interval, deadline, pending, stats, done):
+    due=clock()
+    previous=last=None
+    while not stop and due<deadline:
+        if done.wait(max(0,due-clock())) or stop or clock()>=deadline:
+            break
+        started=clock()
+        at=stamp()
+        if last is not None:
+            stats["gap_ms"]=round((started-last)*1000)
+        last=started
+        stats["polls"]+=1
+        try:
+            img,key=frame(camera)
+            item=(img,at,key==previous,stats["polls"])
+            previous=key
+            try:
+                pending.get_nowait()
+                stats["dropped"]+=1
+            except queue.Empty:
+                pass
+            pending.put_nowait(item)
+        except Exception as exc:
+            stats["fetch_errors"]+=1
+            print("MULTI fetch issue",type(exc).__name__)
+        due+=interval
+        while due<clock() and due<deadline:
+            stats["missed"]+=1
+            due+=interval
 
 
 def run():
@@ -263,11 +298,12 @@ def run():
     print("MULTI warmup", [len(v) for v in vectors])
     if smoke:
         refs=[np.stack([v,-v]) for v in vectors]
-        row=compare(test,None,rec,embed,refs,1,1.0)
+        row=compare(test,None,rec,embed,refs,["ref0","ref1"],1,1.0)
+        assert all(row[m]["candidate"]=="ref0" for m in names)
         assert row["same_top"] and all(row[m]["cos"]>.99 for m in names)
         print("SMOKE OK")
         return
-    refs=gallery(Path(FACE_DIR),embed)
+    refs,labels=gallery(Path(FACE_DIR),embed)
     gc.collect()
     out=Path("/config")/datetime.now(timezone.utc).strftime("multi-%Y%m%dT%H%M%SZ.json")
     data=dict(frames=0,faces=0,errors=0,start=stamp(),models=names)
@@ -280,41 +316,47 @@ def run():
         tmp=out.with_suffix(".tmp")
         tmp.write_text(json.dumps(data,indent=2))
         tmp.replace(out)
-        print("MULTI",status,data["updated"],"frames",data["frames"],"faces",data["faces"],"errors",data["errors"])
-    previous=None
-    next_idle=0
+        print("MULTI",status,data["updated"],"interval",interval,"frames",data["frames"],
+              "faces",data["faces"],"errors",data["errors"]+data["fetch_errors"],
+              "gap_ms",data["gap_ms"],"dropped",data["dropped"],"missed",data["missed"])
+    interval=opt["active_seconds"]
+    data.update(interval_seconds=interval,polls=0,gap_ms=None,dropped=0,missed=0,fetch_errors=0)
+    pending=queue.Queue(maxsize=1)
+    done=threading.Event()
     deadline=clock()+opt["duration_minutes"]*60
+    worker=threading.Thread(target=sample_frames,args=(cam,interval,deadline,pending,data,done),daemon=True)
     Path("/tmp/multi-ready").touch()
     report("READY")
     last=clock()
-    while not stop and clock()<deadline:
-        start=clock()
-        try:
-            events=get("events",dict(cameras=cam,labels="person",in_progress=1,include_thumbnails=0,limit=5)).json()
-            active=any(e.get("camera")==cam and e.get("label")=="person" and e.get("end_time") is None for e in events)
-            if active or start>=next_idle:
-                img,key=frame(cam)
-                next_idle=start+opt["idle_seconds"]
-                if key!=previous:
-                    previous=key
-                    data["frames"]+=1
-                    t=clock()
-                    found=cut(img,det)
-                    if found:
-                        row=compare(*found,rec,embed,refs,data["faces"],(clock()-t)*1000)
-                        with out.with_suffix(".jsonl").open("a") as f:
-                            f.write(json.dumps(row)+"\n")
-                        data["faces"]+=1
-                        for m in names:
-                            totals[m].append(row[m]["total_ms"])
-                        print("MULTI sample",json.dumps(row,separators=(",",":")))
-        except Exception as exc:
-            data["errors"]+=1
-            print("MULTI issue",type(exc).__name__)
-        if clock()-last>=60:
-            report("ACTIVE")
-            last=clock()
-        time.sleep(max(.5,min(deadline-clock(),opt["active_seconds"]-(clock()-start))))
+    worker.start()
+    try:
+        while not stop and (worker.is_alive() or not pending.empty()):
+            if clock()-last>=15:
+                report("ACTIVE")
+                last=clock()
+            try:
+                img,at,duplicate,poll=pending.get(timeout=.5)
+            except queue.Empty:
+                continue
+            try:
+                data["frames"]+=1
+                t=clock()
+                found=cut(img,det)
+                if found:
+                    row=compare(*found,rec,embed,refs,labels,data["faces"],(clock()-t)*1000)
+                    row.update(capture_request=at,duplicate=duplicate,poll=poll)
+                    with out.with_suffix(".jsonl").open("a") as f:
+                        f.write(json.dumps(row)+"\n")
+                    data["faces"]+=1
+                    for m in names:
+                        totals[m].append(row[m]["total_ms"])
+                    print("MULTI sample",json.dumps(row,separators=(",",":")))
+            except Exception as exc:
+                data["errors"]+=1
+                print("MULTI issue",type(exc).__name__)
+    finally:
+        done.set()
+        worker.join(timeout=8)
     report("STOPPED" if stop else "FINISHED")
 
 
