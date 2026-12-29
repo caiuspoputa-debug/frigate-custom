@@ -23,13 +23,13 @@ class IntelObserver:
         self.last = 0.
         threading.Thread(target=self.worker,daemon=True,name="intel-observer").start()
 
-    def offer(self, obj, frame):
+    def offer(self, obj, frame, sample):
         now=time.monotonic()
         if (obj.get("camera")!=self.camera or obj.get("label")!="person" or
                 obj.get("false_positive") or not obj.get("box") or now-self.last<1 or self.pending.full()):
             return
         self.last=now
-        self.pending.put_nowait((tuple(obj["box"]),frame.copy()))
+        self.pending.put_nowait((tuple(obj["box"]),frame.copy(),sample))
 
     def worker(self):
         try:
@@ -52,16 +52,17 @@ class IntelObserver:
             logger.error("INTEL_TEST unavailable %s",type(exc).__name__)
             return
         while True:
-            box,frame=self.pending.get()
+            box,frame,sample=self.pending.get()
             try:
-                self.evaluate(box,frame,det,rec)
+                self.evaluate(box,frame,det,rec,sample)
             except Exception as exc:
                 logger.warning("INTEL_TEST skipped %s",type(exc).__name__)
 
-    def evaluate(self,box,frame,det,rec):
+    def evaluate(self,box,frame,det,rec,sample):
         start=time.monotonic()
         src=cv2.cvtColor(frame,cv2.COLOR_YUV2BGR_I420)
         height,width=src.shape[:2]
+        sizes=[]
         def probe(cap):
             view=cv2.resize(src,(cap,max(1,round(height*cap/width))),interpolation=cv2.INTER_AREA) if cap else src
             h,w=view.shape[:2]
@@ -88,8 +89,12 @@ class IntelObserver:
                 return None
             coords,pts=candidates[0]
             a,b,c,d=coords
+            sizes.append((c-a,d-b))
             return coords,None,rec.rank(src[b:d,a:c],pts)
         match,route=resolve(probe,640,width,.55,.25)
         label,cos,margin=match[2] if match else ("-",0.,0.)
-        logger.info("INTEL_TEST route=%s candidate=%r cos=%.4f margin=%.4f total_ms=%.1f",
-                    route,label,cos,margin,1000*(time.monotonic()-start))
+        w,h=sizes[-1] if sizes and route not in ("ambiguous","conflict") else (0,0)
+        logger.info("INTEL_TEST route=%s candidate=%r cos=%.4f margin=%.4f total_ms=%.1f "
+                    "sample=%s face_px=%dx%d area_px2=%d frame_px=%dx%d",
+                    route,label,cos,margin,1000*(time.monotonic()-start),
+                    sample,w,h,w*h,width,height)

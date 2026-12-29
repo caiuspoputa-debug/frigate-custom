@@ -240,9 +240,10 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
             logger.debug("Not processing face for a non person object.")
             return
 
+        sample = time.monotonic_ns()
         if self.observer is not None:
             try:
-                self.observer.offer(obj_data,frame)
+                self.observer.offer(obj_data,frame,sample)
             except Exception as exc:
                 logger.warning("INTEL_TEST submission failed %s",type(exc).__name__)
 
@@ -274,6 +275,7 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
         if periodic:
             logger.debug("Periodic face retry for %s on %s", id, camera)
 
+        native_start = time.monotonic()
         face: dict[str, Any] | None = None
 
         paired = (getattr(self,"lab_extra",False) and self.face_config.lab_full_retry
@@ -434,6 +436,14 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
         logger.debug(
             f"Detected best face for person as: {sub_label} with probability {score}"
         )
+
+        if self.observer is not None and camera == self.observer.camera:
+            h,w = face_frame.shape[:2]
+            logger.info("NATIVE_TEST model=%s candidate=%r score=%.4f total_ms=%.1f "
+                        "sample=%s face_px=%dx%d area_px2=%d frame_px=%dx%d",
+                        self.face_config.model_size,sub_label,score,
+                        1000*(time.monotonic()-native_start),sample,w,h,w*h,
+                        frame.shape[1],frame.shape[0]*2//3)
 
         self.write_face_attempt(
             face_frame, id, datetime.datetime.now().timestamp(), sub_label, score

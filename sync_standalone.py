@@ -73,13 +73,28 @@ for path in (src/"frigate").rglob("*.py"):
                 except Exception as exc:
                     logger.error("INTEL_TEST initialization failed %s",type(exc).__name__)
 """,1)
-        s=s.replace("        # don't overwrite sub label", """        if self.observer is not None:
+        s=s.replace("        # don't overwrite sub label", """        sample = time.monotonic_ns()
+        if self.observer is not None:
             try:
-                self.observer.offer(obj_data,frame)
+                self.observer.offer(obj_data,frame,sample)
             except Exception as exc:
                 logger.warning("INTEL_TEST submission failed %s",type(exc).__name__)
 
         # don't overwrite sub label""",1)
+        s=s.replace("        face: dict[str, Any] | None = None\n\n        paired", """        native_start = time.monotonic()
+        face: dict[str, Any] | None = None
+
+        paired""",1)
+        s=s.replace("        self.write_face_attempt(\n", """        if self.observer is not None and camera == self.observer.camera:
+            h,w = face_frame.shape[:2]
+            logger.info("NATIVE_TEST model=%s candidate=%r score=%.4f total_ms=%.1f "
+                        "sample=%s face_px=%dx%d area_px2=%d frame_px=%dx%d",
+                        self.face_config.model_size,sub_label,score,
+                        1000*(time.monotonic()-native_start),sample,w,h,w*h,
+                        frame.shape[1],frame.shape[0]*2//3)
+
+        self.write_face_attempt(
+""",1)
     target=dst/rel
     target.parent.mkdir(parents=True,exist_ok=True)
     target.write_text(s,encoding="utf8")

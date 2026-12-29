@@ -1,3 +1,7 @@
+# 0.18.4-5
+
+Compare native and Intel face sizes in source pixels using a shared sample ID and elapsed time. Only local diagnostic logs change. Retry intervals remain configurable in Frigate YAML.
+
 # 0.18.4-4
 
 Run Python compilation checks in GitHub Actions. Local builds now only copy files into the Frigate base image. No changes to permissions, recognition, MQTT or Coral settings.

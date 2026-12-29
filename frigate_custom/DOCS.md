@@ -17,6 +17,20 @@ Modelul se alege din face_recognition.lab_model. Small folosește FaceNet nativ 
 
 ## Handover cu Coral USB
 
+În configurația Frigate, adaugă aceste câmpuri în secțiunea existentă `face_recognition`, înlocuind numele camerei.
+
+```yaml
+face_recognition:
+  retry_cameras: [camera_test]
+  retry_unknown_seconds: 1
+  retry_known_seconds: 10
+  retry_diagnostics: true
+```
+
+Seria inițială rămâne rapidă. Apoi, cât timp persoana este urmărită, intervalele minime sunt o secundă înainte de identificare și zece după identificare. Zero dezactivează reîncercările respective. Pe camerele selectate, numele curent trebuie să coincidă cu cel ponderat, iar scorul publicat este limitat la scorul curent. Intervalul releului se controlează separat în Home Assistant.
+
+Pentru comparație folosește intrări `NATIVE_TEST` și `INTEL_TEST` cu același `sample`. Acestea provin din aceeași imagine a aceleiași persoane urmărite. Unele probe au o singură intrare. `face_px` indică lățimea și înălțimea decupajului în cadrul de detecție original, `area_px2` aria, iar `frame_px` rezoluția cadrului. Intel recalculează dimensiunile după redimensionare. La respingere, dimensiunea Intel poate descrie ultima față evaluată. 0x0 indică lipsa unei măsurători valide. Compară potrivirile corecte la aceeași rezoluție și orientare. Pixelii nu dau automat distanța în metri. `total_ms` măsoară procesarea locală, fără timpul de așteptare în coadă sau comanda releului. Numele rămân în jurnalele locale.
+
 Modul handover încarcă toate camerele din original.yml și păstrează detectorul Coral USB, modelul facial nativ, pragurile și MQTT. Nu folosește profilul experimental active. Setează preview_camera pentru a limita comparația Intel la camera aleasă. Oprește mai întâi instanța care utilizează același Coral și client MQTT. La schimbarea modului se păstrează separat configurațiile existente. Nu edita fișierele când aplicația rulează.
 
 Procesarea Intel este separată, cu cel mult o probă nouă pe secundă. Nu controlează accesul și nu publică rezultate. Consultă INTEL_TEST în jurnalele locale, care pot conține nume. Rezultatele native continuă prin traseul Frigate obișnuit. Configurează integrarea Home Assistant către noua instanță. La revenire oprește Custom înainte de pornirea instanței originale și restaurează URL-ul integrării. Nu se transferă istoricul sau baza de date a celeilalte instanțe.
