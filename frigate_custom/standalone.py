@@ -49,7 +49,7 @@ def prepare(data,preview,camera):
             data["cameras"]={camera:cameras[camera]}
         for section in ("camera_groups","notifications","classification"):
             data.pop(section,None)
-        data["database"]={"path":"/config/preview.db"}
+        data["database"]={"path":"/config/preview-frigate.db"}
         for obj in [data,*data["cameras"].values()]:
             obj["record"]={"enabled":False}
             obj["snapshots"]={"enabled":False}

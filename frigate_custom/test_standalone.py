@@ -34,6 +34,9 @@ class Standalone(unittest.TestCase):
             migrate(d,True,"entrance")
             get=lambda:YAML().load((d/"config.yml").read_text())
             self.assertFalse(get()["mqtt"]["enabled"])
+            path=get()["database"]["path"]
+            self.assertNotEqual(path,path.replace("frigate.db","backup.db"))
+            self.assertNotEqual(path,"/config/frigate.db")
             self.assertEqual(list(get()["cameras"]),["entrance"])
             self.assertEqual(get()["face_recognition"]["lab_yunet_width"],640)
             self.assertEqual(get()["cameras"]["entrance"]["detect"]["fps"],5)
