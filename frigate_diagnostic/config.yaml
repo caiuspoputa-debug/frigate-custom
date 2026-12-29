@@ -1,0 +1,25 @@
+name: Frigate Diagnostic
+slug: frigate_diagnostic
+description: Compare Small and Large on the same live frames. Read-only gallery and no MQTT.
+version: "0.18.4-5"
+url: "https://github.com/caiuspoputa-debug/frigate-custom"
+arch:
+  - amd64
+startup: application
+boot: manual
+init: false
+map:
+  - media:ro
+  - addon_config:rw
+options:
+  frigate_host: ccab4aaf-frigate
+  camera: camera_test
+  duration_minutes: 60
+  active_interval_ms: 1500
+  idle_seconds: 15
+schema:
+  frigate_host: str
+  camera: str
+  duration_minutes: int(1,1440)
+  active_interval_ms: int(500,60000)
+  idle_seconds: int(1,600)

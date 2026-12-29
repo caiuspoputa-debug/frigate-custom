@@ -33,3 +33,10 @@ jobs:
           else:
               raise RuntimeError("Unexpected MQTT availability")
           PY
+      - run: docker build -t local-diagnostic frigate_diagnostic
+      - run: |
+          docker run --rm --network none --entrypoint python3 -i local-diagnostic - <<'PY'
+          import cv2, requests, frigate.embeddings
+          from frigate.data_processing.common.face.model import ArcFaceRecognizer,build_class_mean,similarity_to_confidence
+          from frigate.embeddings.onnx.face_embedding import FaceNetEmbedding
+          PY

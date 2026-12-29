@@ -10,9 +10,14 @@ Alternativ, adaugă manual în Setări → Aplicații → Magazin → Depozite a
 https://github.com/caiuspoputa-debug/frigate-custom
 ```
 
-Instalează **Frigate Custom Lab (unofficial)**. Supervisor construiește local imaginea din Dockerfile. Pornirea este manuală. Citește [configurarea și diagnosticul](frigate_retry/DOCS.md) înainte de a adăuga o cameră.
+Depozitul oferă două aplicații independente.
 
-## Limite
+- [Frigate Diagnostic](frigate_diagnostic/DOCS.md) compară Small și Large pe fluxul original, cu acces la media doar pentru citire. Nu are nevoie de Frigate Custom Lab.
+- [Frigate Custom Lab](frigate_retry/DOCS.md) rulează o instanță izolată cu reîncercări configurabile.
+
+Pentru testarea reîncercărilor instalează **Frigate Custom Lab (unofficial)**. Supervisor construiește local imaginea din Dockerfile. Pornirea este manuală. Citește [configurarea și diagnosticul](frigate_retry/DOCS.md) înainte de a adăuga o cameră.
+
+## Limitele Frigate Custom Lab
 
 Aplicația rulează o instanță separată și consumă CPU, RAM și spațiu local. MQTT activat este respins. Nu sunt montate directoarele media sau configurația Home Assistant. Nu se importă automat camere, înregistrări sau identități. Folosește doar Ingress și nu conecta instanța la automatizări de acces.
 
