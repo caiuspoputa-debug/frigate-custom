@@ -10,7 +10,9 @@ Alternativ, adaugă manual în Setări → Aplicații → Magazin → Depozite a
 https://github.com/caiuspoputa-debug/frigate-custom
 ```
 
-Depozitul oferă trei aplicații.
+Depozitul oferă patru aplicații.
+
+- [Frigate Custom Autonomous](frigate_custom/DOCS.md) folosește configurația și galeria proprii, cu mod de probă și MQTT configurabil în modul activ.
 
 - [Frigate Diagnostic Multi-Model](frigate_multi/DOCS.md) compară patru modele folosind exclusiv fluxul din Frigate Custom Lab.
 

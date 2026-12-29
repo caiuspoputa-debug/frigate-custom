@@ -83,3 +83,46 @@ jobs:
       - run: docker build -t local-multi frigate_multi
       - run: docker run --rm local-multi --smoke
       - run: docker run --rm -v "$PWD:/tests:ro" -w /tests --entrypoint python3 local-multi test_yunet.py
+  standalone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 sync_standalone.py && git diff --exit-code -- frigate_custom
+      - run: docker build -t local-custom frigate_custom
+      - run: |
+          docker run --rm --network none -v "$PWD/frigate_custom/test_standalone.py:/opt/frigate/test_standalone.py:ro" --entrypoint python3 local-custom test_standalone.py
+          docker run --rm --network none --entrypoint python3 -i local-custom - <<'PY'
+          import frigate.embeddings
+          from pathlib import Path
+          from unittest.mock import patch
+          from frigate.config import FaceRecognitionConfig
+          from frigate.config.mqtt import MqttConfig
+          from frigate.data_processing.common.face.lab import LabRecognizer
+          from frigate.data_processing.real_time.face import FaceRealTimeProcessor
+          from standalone import start
+          import json
+          assert FaceRecognitionConfig(lab_model="intel",lab_full_retry=True).lab_full_retry
+          assert not MqttConfig(enabled=False).enabled
+          try:
+              MqttConfig(enabled=True,host="broker")
+          except ValueError as exc:
+              assert "Preview requires" in str(exc)
+          else:
+              raise AssertionError
+          Path("/config").mkdir(exist_ok=True)
+          Path("/data").mkdir(exist_ok=True)
+          Path("/config/config.yml").write_text("mqtt:\n  enabled: true\n  host: test\ncameras:\n  entrance:\n    ffmpeg:\n      inputs:\n        - path: rtsp://camera.local/main\n          roles: [detect]\n")
+          for mode in ("preview","active"):
+              Path("/data/options.json").write_text(json.dumps({"mode":mode,"preview_camera":"entrance"}))
+              with patch("os.execv") as launch:
+                  start()
+                  launch.assert_called_once()
+              assert Path("/media/frigate").resolve()==Path("/data/custom-media")
+              from frigate.config import FrigateConfig
+              config=FrigateConfig.load()
+              assert config.mqtt.enabled == (mode=="active")
+              assert config.face_recognition.lab_model=="intel"
+          PY

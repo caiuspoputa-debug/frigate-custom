@@ -1,0 +1,130 @@
+"""First-run local migration. Never query another NVR or print its config."""
+import json
+import os
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+from ruamel.yaml import YAML
+
+def seed_faces(src, dst):
+    if dst.exists() or not src.is_dir() or src.is_symlink():
+        return 0
+    dst.parent.mkdir(parents=True,exist_ok=True)
+    count=0
+    with tempfile.TemporaryDirectory(dir=dst.parent) as tmp:
+        stage=Path(tmp)/"faces"
+        for folder in src.iterdir():
+            if folder.name.startswith(".") or folder.name=="train" or folder.is_symlink() or not folder.is_dir():
+                continue
+            for image in folder.iterdir():
+                if (image.is_symlink() or not image.is_file() or image.name.startswith(".")
+                        or image.suffix.lower() not in (".webp",".jpg",".jpeg",".png")
+                        or not 0<image.stat().st_size<=10000000):
+                    continue
+                target=stage/folder.name/image.name
+                target.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copyfile(image,target)
+                count+=1
+        if count:
+            stage.rename(dst)
+    return count
+
+def prepare(data,preview,camera):
+    cameras=data.get("cameras") or {}
+    if not cameras or any(host in str(data) for host in ("ccab4aaf-frigate","ccc84268-frigate-retry")):
+        raise ValueError("Missing or dependent source")
+    face=data.setdefault("face_recognition",{})
+    face.pop("lab_read_gallery",None)
+    face.update(enabled=True,lab_model="intel",lab_full_retry=True,lab_yunet_width=640,
+                retry_diagnostics=True)
+    if camera:
+        if camera not in cameras:
+            raise ValueError("Unknown camera")
+        face.update(retry_cameras=[camera],retry_unknown_seconds=1,retry_known_seconds=10)
+    if preview:
+        if not camera and len(cameras)>1:
+            raise ValueError("Select one camera")
+        if camera:
+            data["cameras"]={camera:cameras[camera]}
+        for section in ("camera_groups","notifications","classification"):
+            data.pop(section,None)
+        data["database"]={"path":"/config/preview.db"}
+        for obj in [data,*data["cameras"].values()]:
+            obj["record"]={"enabled":False}
+            obj["snapshots"]={"enabled":False}
+            obj.pop("onvif",None)
+            obj.pop("notifications",None)
+        data["mqtt"]={"enabled":False}
+        face["save_attempts"]=0
+        # Diagnostic operating point only. Never copy these values to production.
+        face.update(lab_min_cosine=.55,lab_min_margin=.25,recognition_threshold=.55,unknown_score=.50)
+    return data
+
+def migrate(config,preview,camera):
+    target=config/"config.yml"
+    alt=config/"config.yaml"
+    marker=config/".custom-mode"
+    mode="preview" if preview else "active"
+    if marker.is_file() and marker.read_text()==mode and (target.exists() or alt.exists()):
+        return
+    # A local copy from the original application can retain its original filename.
+    if not marker.exists() and not any((config/n).exists() for n in ("original.yml","original.yaml")):
+        inputs=[p for p in (target,alt) if p.is_file() and not p.is_symlink()]
+        if len(inputs)==1:
+            inputs[0].rename(config/"original.yml")
+    sources=[config/n for n in ("original.yml","original.yaml") if (config/n).is_file()]
+    if len(sources)!=1 or sources[0].is_symlink() or alt.exists():
+        raise ValueError("Provide a single original.yml")
+    if target.exists() and not marker.exists():
+        raise ValueError("Existing configuration needs explicit migration")
+    saved=config/("saved-"+mode+".yml")
+    yaml=YAML()
+    yaml.preserve_quotes=True
+    if saved.is_file():
+        new=saved.read_text(encoding="utf-8")
+    else:
+        import io
+        obj=prepare(yaml.load(sources[0].read_text(encoding="utf-8")),preview,camera)
+        out=io.StringIO()
+        yaml.dump(obj,out)
+        new=out.getvalue()
+    if target.exists():
+        prev=marker.read_text()
+        if prev not in ("preview","active"):
+            raise ValueError("Invalid mode")
+        shutil.copyfile(target,config/("saved-"+prev+".yml"))
+    tmp=config/".custom.tmp"
+    tmp.write_text(new,encoding="utf-8")
+    tmp.replace(target)
+    marker.write_text(mode)
+
+def start():
+    options=json.loads(Path("/data/options.json").read_text())
+    preview=options["mode"]=="preview"
+    if options["mode"] not in ("preview","active"):
+        raise ValueError("Invalid mode")
+    cfg=Path("/config")
+    migrate(cfg,preview,options.get("preview_camera",""))
+    storage=Path("/data/custom-media")
+    storage.mkdir(exist_ok=True)
+    dest=Path("/media/frigate")
+    dest.parent.mkdir(exist_ok=True)
+    if dest.is_dir() and not dest.is_symlink():
+        dest.rmdir()  # only an empty image directory may be replaced
+    if not dest.is_symlink():
+        dest.symlink_to(storage,target_is_directory=True)
+    if dest.resolve()!=storage:
+        raise ValueError("Invalid media directory")
+    if options.get("import_faces"):
+        print("CUSTOM enrolled images imported",seed_faces(Path("/seed/frigate/clips/faces"),storage/"clips/faces"),flush=True)
+    print("CUSTOM starting",options["mode"],flush=True)
+    os.umask(0o022)
+    os.execv("/init",["/init"])
+
+if __name__=="__main__":
+    try:
+        os.umask(0o077)
+        start()
+    except Exception as exc:
+        sys.exit("CUSTOM startup failed ("+type(exc).__name__+"). Check original.yml, preview_camera, storage and mode. No source data logged.")
