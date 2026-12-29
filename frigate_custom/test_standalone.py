@@ -49,6 +49,25 @@ class Standalone(unittest.TestCase):
             self.assertIn("garden",get()["cameras"])
             migrate(d,True,"entrance")
             self.assertFalse(get()["mqtt"]["enabled"])
+    def test_handover(self):
+        import copy
+        from standalone import handover
+        data=YAML().load(sample)
+        data["face_recognition"]={"enabled":True,"model_size":"large","recognition_threshold":.93}
+        data["detectors"]={"object":{"type":"edgetpu","device":"usb"}}
+        self.assertEqual(handover(copy.deepcopy(data),"entrance"),data)
+        with tempfile.TemporaryDirectory() as tmp:
+            d=Path(tmp)
+            YAML().dump(data,d/"original.yml")
+            migrate(d,True,"entrance")
+            migrate(d,False,"entrance","handover")
+            self.assertEqual(YAML().load((d/"config.yml").read_text()),data)
+            migrate(d,True,"entrance")
+            self.assertFalse(YAML().load((d/"config.yml").read_text())["mqtt"]["enabled"])
+        data["face_recognition"]["lab_model"]="intel"
+        with self.assertRaises(ValueError):
+            handover(data,"entrance")
+
     def test_gallery(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)

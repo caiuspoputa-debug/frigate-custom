@@ -61,11 +61,27 @@ def prepare(data,preview,camera):
         face.update(lab_min_cosine=.55,lab_min_margin=.25,recognition_threshold=.55,unknown_score=.50)
     return data
 
-def migrate(config,preview,camera):
+def handover(data,camera):
+    if not camera or camera not in (data.get("cameras") or {}):
+        raise ValueError("Select an existing camera")
+    if any(host in str(data) for host in ("ccab4aaf-frigate","ccc84268-frigate-retry")):
+        raise ValueError("Dependent source")
+    if not any(d.get("type")=="edgetpu" and d.get("device","usb")=="usb"
+               for d in data.get("detectors",{}).values()):
+        raise ValueError("Missing USB Coral")
+    if not data["mqtt"].setdefault("enabled",True):
+        raise ValueError("Source MQTT disabled")
+    face=data["face_recognition"]
+    if not face.get("enabled") or face.get("lab_model","native")!="native":
+        raise ValueError("Native recognition required")
+    return data
+
+
+def migrate(config,preview,camera,mode=None):
     target=config/"config.yml"
     alt=config/"config.yaml"
     marker=config/".custom-mode"
-    mode="preview" if preview else "active"
+    mode=mode or ("preview" if preview else "active")
     if marker.is_file() and marker.read_text()==mode and (target.exists() or alt.exists()):
         return
     # A local copy from the original application can retain its original filename.
@@ -85,13 +101,14 @@ def migrate(config,preview,camera):
         new=saved.read_text(encoding="utf-8")
     else:
         import io
-        obj=prepare(yaml.load(sources[0].read_text(encoding="utf-8")),preview,camera)
+        source=yaml.load(sources[0].read_text(encoding="utf-8"))
+        obj=handover(source,camera) if mode=="handover" else prepare(source,preview,camera)
         out=io.StringIO()
         yaml.dump(obj,out)
         new=out.getvalue()
     if target.exists():
         prev=marker.read_text()
-        if prev not in ("preview","active"):
+        if prev not in ("preview","active","handover"):
             raise ValueError("Invalid mode")
         shutil.copyfile(target,config/("saved-"+prev+".yml"))
     tmp=config/".custom.tmp"
@@ -102,10 +119,13 @@ def migrate(config,preview,camera):
 def start():
     options=json.loads(Path("/data/options.json").read_text())
     preview=options["mode"]=="preview"
-    if options["mode"] not in ("preview","active"):
+    if options["mode"] not in ("preview","active","handover"):
         raise ValueError("Invalid mode")
     cfg=Path("/config")
-    migrate(cfg,preview,options.get("preview_camera",""))
+    migrate(cfg,preview,options.get("preview_camera",""),options["mode"])
+    if options["mode"]=="handover":
+        handover(YAML().load((cfg/"config.yml").read_text(encoding="utf8")),options["preview_camera"])
+        print("CUSTOM native control, Intel diagnostics only",flush=True)
     storage=Path("/data/custom-media")
     storage.mkdir(exist_ok=True)
     dest=Path("/media/frigate")

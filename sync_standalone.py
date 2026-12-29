@@ -16,7 +16,7 @@ for path in (src/"frigate").rglob("*.py"):
         import json
         from pathlib import Path
         try:
-            return json.loads(Path("/data/options.json").read_text()).get("mode")=="active"
+            return json.loads(Path("/data/options.json").read_text()).get("mode") in ("active","handover")
         except (OSError,ValueError,TypeError,AttributeError):
             return False
 """
@@ -59,6 +59,27 @@ for path in (src/"frigate").rglob("*.py"):
                     self.face_config.lab_yunet_width, self.face_config.lab_full_retry)
         self.recognizer.build()
 ''',1)
+        s=s.replace('        self.recognizer.build()',"""        self.recognizer.build()
+        self.observer=None
+        options=Path("/data/options.json")
+        if options.is_file():
+            settings=json.loads(options.read_text())
+            if settings.get("mode")=="handover":
+                if self.lab_extra:
+                    raise ValueError("Handover requires a native recognizer")
+                try:
+                    from frigate.data_processing.common.face.observer import IntelObserver
+                    self.observer=IntelObserver(settings["preview_camera"],self.config)
+                except Exception as exc:
+                    logger.error("INTEL_TEST initialization failed %s",type(exc).__name__)
+""",1)
+        s=s.replace("        # don't overwrite sub label", """        if self.observer is not None:
+            try:
+                self.observer.offer(obj_data,frame)
+            except Exception as exc:
+                logger.warning("INTEL_TEST submission failed %s",type(exc).__name__)
+
+        # don't overwrite sub label""",1)
     target=dst/rel
     target.parent.mkdir(parents=True,exist_ok=True)
     target.write_text(s,encoding="utf8")

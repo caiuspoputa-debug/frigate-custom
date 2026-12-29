@@ -115,7 +115,10 @@ jobs:
           Path("/config").mkdir(exist_ok=True)
           Path("/data").mkdir(exist_ok=True)
           Path("/config/config.yml").write_text("mqtt:\n  enabled: true\n  host: test\ncameras:\n  entrance:\n    ffmpeg:\n      inputs:\n        - path: rtsp://camera.local/main\n          roles: [detect]\n")
-          for mode in ("preview","active"):
+          from frigate.data_processing.common.face.observer import IntelObserver
+          original=Path("/config/config.yml")
+          original.write_text(original.read_text()+"detectors:\n  coral:\n    type: edgetpu\n    device: usb\nface_recognition:\n  enabled: true\n  model_size: large\n")
+          for mode in ("preview","active","handover"):
               Path("/data/options.json").write_text(json.dumps({"mode":mode,"preview_camera":"entrance"}))
               with patch("os.execv") as launch:
                   start()
@@ -123,6 +126,10 @@ jobs:
               assert Path("/media/frigate").resolve()==Path("/data/custom-media")
               from frigate.config import FrigateConfig
               config=FrigateConfig.load()
-              assert config.mqtt.enabled == (mode=="active")
-              assert config.face_recognition.lab_model=="intel"
+              assert config.mqtt.enabled == (mode!="preview")
+              assert config.face_recognition.lab_model==("native" if mode=="handover" else "intel")
+              if mode=="handover":
+                  assert config.face_recognition.model_size=="large"
+                  assert config.detectors["coral"].type=="edgetpu"
+                  assert config.detectors["coral"].device=="usb"
           PY

@@ -110,6 +110,19 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
         logger.info("CUSTOM recognizer=%s width=%s recheck=%s", choice,
                     self.face_config.lab_yunet_width, self.face_config.lab_full_retry)
         self.recognizer.build()
+        self.observer=None
+        options=Path("/data/options.json")
+        if options.is_file():
+            settings=json.loads(options.read_text())
+            if settings.get("mode")=="handover":
+                if self.lab_extra:
+                    raise ValueError("Handover requires a native recognizer")
+                try:
+                    from frigate.data_processing.common.face.observer import IntelObserver
+                    self.observer=IntelObserver(settings["preview_camera"],self.config)
+                except Exception as exc:
+                    logger.error("INTEL_TEST initialization failed %s",type(exc).__name__)
+
 
     CONFIG_UPDATE_TOPIC = "config/face_recognition"
 
@@ -226,6 +239,12 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
         if obj_data.get("label") != "person":
             logger.debug("Not processing face for a non person object.")
             return
+
+        if self.observer is not None:
+            try:
+                self.observer.offer(obj_data,frame)
+            except Exception as exc:
+                logger.warning("INTEL_TEST submission failed %s",type(exc).__name__)
 
         # don't overwrite sub label for objects that have a sub label
         # that is not a face

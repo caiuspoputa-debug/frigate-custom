@@ -1,3 +1,7 @@
+# 0.18.4-3
+
+USB Coral support and a handover mode that keeps the original cameras, face model, thresholds and MQTT settings. The optional Intel comparison only writes to local logs.
+
 # 0.18.4-2
 
 Use preview-frigate.db for new preview databases so Frigate creates a distinct backup before migrations. For an existing failed first start, edit only database.path in the preview config.yml to /config/preview-frigate.db before starting.

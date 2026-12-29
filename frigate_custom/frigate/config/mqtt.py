@@ -92,6 +92,6 @@ class MqttConfig(FrigateBaseModel):
         import json
         from pathlib import Path
         try:
-            return json.loads(Path("/data/options.json").read_text()).get("mode")=="active"
+            return json.loads(Path("/data/options.json").read_text()).get("mode") in ("active","handover")
         except (OSError,ValueError,TypeError,AttributeError):
             return False
