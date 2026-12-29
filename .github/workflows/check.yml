@@ -41,3 +41,13 @@ jobs:
           from frigate.data_processing.common.face.model import ArcFaceRecognizer,build_class_mean,similarity_to_confidence
           from frigate.embeddings.onnx.face_embedding import FaceNetEmbedding
           PY
+
+  multi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker build -t local-multi frigate_multi
+      - run: docker run --rm local-multi --smoke

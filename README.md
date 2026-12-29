@@ -10,7 +10,9 @@ Alternativ, adaugă manual în Setări → Aplicații → Magazin → Depozite a
 https://github.com/caiuspoputa-debug/frigate-custom
 ```
 
-Depozitul oferă două aplicații independente.
+Depozitul oferă trei aplicații.
+
+- [Frigate Diagnostic Multi-Model](frigate_multi/DOCS.md) compară patru modele folosind exclusiv fluxul din Frigate Custom Lab.
 
 - [Frigate Diagnostic](frigate_diagnostic/DOCS.md) compară Small și Large pe fluxul original, cu acces la media doar pentru citire. Nu are nevoie de Frigate Custom Lab.
 - [Frigate Custom Lab](frigate_retry/DOCS.md) rulează o instanță izolată cu reîncercări configurabile.
