@@ -1,5 +1,5 @@
 name: Frigate Custom Lab (unofficial)
-version: "0.18.4-3"
+version: "0.18.4-4"
 slug: frigate_retry
 description: Isolated Frigate instance with configurable face retries, optional OpenVINO CPU and timing diagnostics. MQTT disabled.
 url: "https://github.com/caiuspoputa-debug/frigate-custom"

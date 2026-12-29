@@ -31,3 +31,7 @@ Caută FACE_DIAG în jurnal. probe numără încercările, gap_ms arată interva
 ArcFace OpenVINO CPU FP32 este opțional și global pentru Large. Confirmă în jurnal mesajul ArcFace OpenVINO CPU FP32 active. La eroare de inițializare se revine la motorul standard. Pentru comparație setează arcface_openvino_cpu la false și repetă testul pe aceleași cadre.
 
 Galeria de laborator și fișierele media din container se pot pierde la reconstruire. Nu folosi aplicația ca arhivă sau pentru a comanda accesul fizic.
+
+## Galerie temporară pentru Large
+
+Opțional, setează lab_read_gallery la true în face_recognition pentru a încărca galeria în memorie din aplicația standard ccab4aaf-frigate prin portul intern 5000. Folosește numai într-o rețea locală de încredere. Citirea folosește exclusiv GET, fără redirectări. Nu include directorul train. Nu copiază fotografiile în fișiere. Evenimentele de laborator pot conține etichete de identificare în baza de date proprie. Verifică numărul de identități și mostre prin FACE_DIAG gallery. La eroare de încărcare, oprește testul și verifică sursa.

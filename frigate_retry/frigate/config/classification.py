@@ -252,6 +252,7 @@ class CameraSemanticSearchConfig(FrigateBaseModel):
 
 
 class FaceRecognitionConfig(FrigateBaseModel):
+    lab_read_gallery: bool = Field(default=False, strict=True)
     retry_diagnostics: bool = Field(default=False, strict=True)
     arcface_openvino_cpu: bool = Field(default=False, strict=True)
     retry_cameras: list[str] = Field(default_factory=list)
