@@ -31,6 +31,27 @@ class Checks(unittest.TestCase):
             self.assertFalse(step(100.5,('example',*bad)))
             self.assertFalse(p.first)
 
+    def test_retry_after_confirmed_pair(self):
+        for missed in (None, ('example',.699,.5), ('example',.82,.349)):
+            with self.subTest(missed=missed):
+                p=Pair()
+                valid=('example',.70,.35)
+                def probe(t,rank=valid):
+                    self.assertTrue(p.accept_frame(t,t))
+                    return p.observe(t,t,rank,1,10)
+                self.assertIsNone(probe(100))
+                self.assertEqual(probe(100.25),valid)
+                self.assertFalse(p.accept_frame(110,110))
+                self.assertIsNone(probe(110.25,missed))
+                self.assertFalse(p.accept_frame(111,111))
+                self.assertIsNone(probe(111.25,missed))
+                self.assertIsNone(probe(112.25))
+                self.assertIsNone(probe(112.5,missed))
+                self.assertIsNone(probe(113.5))
+                self.assertEqual(probe(113.75),valid)
+                self.assertFalse(p.accept_frame(123.5,123.5))
+                self.assertIsNone(probe(123.75))
+
     def test_review(self):
         with tempfile.TemporaryDirectory() as d:
             store=Store(Path(d)/'db',limit=10)

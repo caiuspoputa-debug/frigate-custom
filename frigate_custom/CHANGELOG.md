@@ -1,3 +1,7 @@
+# 0.18.4-7
+
+After the Intel confirmation cooldown, a missing or rejected face uses retry_unknown_seconds again (1 second by default). Two fresh matching frames and the existing thresholds remain required. Added a Custom badge to the [Frigate icon](https://github.com/blakeblackshear/frigate-hass-addons/tree/master/frigate) under LICENSE-addons.
+
 # 0.18.4-6
 
 Optional Intel primary with two fresh confirmations, asynchronous Large and local visual review.
