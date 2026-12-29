@@ -2,6 +2,14 @@
 
 Comparație experimentală pentru amd64, cu Frigate Custom Lab din acest depozit pornit. Sursa este exclusiv API-ul intern al laboratorului pe portul 5000. Nu sunt necesare parole, acces Supervisor, porturi publicate sau MQTT. Nu există conexiune directă la camere sau la API-ul Frigate de producție. Directorul media este accesibil doar pentru citire. Configurează camera folosind cheia exactă din laborator înainte de pornire. Setarea implicită camera_test este un marcaj și blochează pornirea până la înlocuire.
 
+## YuNet și Intel 0095
+
+Modul implicit benchmark: yunet_intel compară, în ordine rotativă pe același JPEG, rezoluția integrală cu un fir OpenCV (base), integrală cu două fire (parallel), lățimi maxime de 896 și 640 px cu două fire (w896, w640). Se păstrează proporțiile, pragul 0,7 și filtrul de arie în pixeli originali. Se proiectează dreptunghiul și reperele în imaginea originală înaintea alinierii pentru Intel. Încărcarea folosește infrastructura comună a celor patru modele. Numai Intel clasifică în acest test.
+
+YUNET detect_ms arată costul detectorului inclusiv redimensionarea. YUNET sample și JSONL includ box [x,y,lățime,înălțime], cos, margin și total_ms pentru fețele găsite. Totalul include detecția, alinierea și compararea, exclude transferul și intervalul între cereri. Sumarul exclude duplicatele. Pe fiecare profil, hits numără suprapunerile IoU de minimum 0,5 cu base, miss absențele, other_box suprapunerile mai mici, extra detecțiile când base nu vede față, disagree diferențele de candidat pe fețe suprapuse. Timpii din sumar folosesc hits. Un profil poate rata fețe mici chiar dacă mediana este bună. Verifică separat fețele sub 40 px lățime, necunoscuții și cazurile de lumină slabă. Acordul cu base nu demonstrează identitatea. Dacă toate variantele ratează o față, este necesar un reper independent.
+
+Pentru comparația anterioară alege benchmark: four_models.
+
 ## Utilizare
 
 1. Confirmă că Frigate Custom Lab primește cadre, că există cel puțin două persoane înscrise în galeria locală standard și că ai permisiunea să folosești imaginile pentru acest test.

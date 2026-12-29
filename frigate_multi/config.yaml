@@ -1,7 +1,7 @@
 name: Frigate Diagnostic Multi-Model
 slug: frigate_multi
-version: "0.18.4-2"
-description: Sequential four-model comparison using the local Custom Lab feed. Read-only gallery. No MQTT.
+version: "0.18.4-3"
+description: YuNet + Intel 0095 or four-model comparison using the local Custom Lab feed. Read-only gallery. No MQTT.
 url: https://github.com/caiuspoputa-debug/frigate-custom
 arch: [amd64]
 startup: application
@@ -11,10 +11,12 @@ map:
   - media:ro
   - addon_config:rw
 options:
+  benchmark: yunet_intel
   camera: camera_test
   duration_minutes: 120
   active_seconds: 3
 schema:
+  benchmark: list(yunet_intel|four_models)?
   camera: str
   duration_minutes: int(5,1440)
   active_seconds: int(2,60)

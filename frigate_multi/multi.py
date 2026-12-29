@@ -143,10 +143,10 @@ def initialize(cache):
     return rec, yn, embed
 
 
-def gallery(root, embed):
+def gallery(root, embed, indices=range(4)):
     from frigate.data_processing.common.face.model import build_class_mean
     labels = []
-    refs = [[] for _ in names]
+    refs = [[] for _ in indices]
     samples = skipped = 0
     for folder in sorted(root.iterdir()):
         if folder.is_symlink() or not folder.is_dir() or folder.name.startswith(".") or folder.name=="train":
@@ -163,7 +163,7 @@ def gallery(root, embed):
                 img=cv2.imdecode(np.frombuffer(p.read_bytes(),np.uint8),cv2.IMREAD_COLOR)
                 if img is None or min(img.shape[:2])<16 or max(img.shape[:2])>2048:
                     raise ValueError()
-                vectors=[embed(j,img) for j in range(4)]
+                vectors=[embed(j,img) for j in indices]
                 for v in vectors:
                     unit(v)
             except Exception as e:
@@ -203,12 +203,19 @@ def frame(camera):
     return img,hashlib.sha256(r.content).digest()
 
 
-def cut(img,det):
+def locate(img,det,width=0):
     h,w=img.shape[:2]
-    det.setInputSize((w,h))
-    boxes=det.detect(img)[1]
+    view=img
+    if width and width<w:
+        view=cv2.resize(img,(width,round(h*width/w)),interpolation=cv2.INTER_AREA)
+    vh,vw=view.shape[:2]
+    det.setInputSize((vw,vh))
+    boxes=det.detect(view)[1]
     if boxes is None:
         return
+    boxes=boxes.copy()
+    boxes[:,:14:2]*=w/vw
+    boxes[:,1:14:2]*=h/vh
     for b in sorted(boxes,key=lambda b:-b[2]*b[3]):
         if b[2]*b[3]<750:
             continue
@@ -216,7 +223,49 @@ def cut(img,det):
         x0,y0=max(0,x),max(0,y)
         crop=img[y0:min(h,y+bh),x0:min(w,x+bw)]
         if min(crop.shape[:2])>=16:
-            return crop,np.float32(b[4:14].reshape(5,2)-[x0,y0])
+            return (x0,y0,crop.shape[1],crop.shape[0]),crop,np.float32(b[4:14].reshape(5,2)-[x0,y0])
+
+
+def cut(img,det):
+    found=locate(img,det)
+    return found[1:] if found else None
+
+
+profiles=[("base",0,1),("parallel",0,2),("w896",896,2),("w640",640,2)]
+
+
+def overlap(a,b):
+    x,y,w,h=a
+    u,v,p,q=b
+    i=max(0,min(x+w,u+p)-max(x,u))*max(0,min(y+h,v+q)-max(y,v))
+    return i/(w*h+p*q-i)
+
+
+def bench(img,det,embed,refs,labels,seq):
+    row={}
+    for i in range(len(profiles)):
+        name,width,threads=profiles[(i+seq)%len(profiles)]
+        cv2.setNumThreads(threads)
+        start=clock()
+        found=locate(img,det,width)
+        split=clock()
+        item={"detect_ms":round((split-start)*1000,1),"box":None}
+        row[name]=item
+        if not found:
+            continue
+        box,crop,points=found
+        sims=refs@unit(embed(3,crop,points))
+        top=int(sims.argmax())
+        margin=float(sims[top]-np.partition(sims,-2)[-2])
+        end=clock()
+        item.update(box=box,candidate=labels[top],cos=round(float(sims[top]),5),
+                    margin=round(margin,5),ms=round((end-split)*1000,1),
+                    total_ms=round((end-start)*1000,1))
+    base_box=row["base"]["box"]
+    for entry in row.values():
+        if base_box and entry["box"]:
+            entry["iou"]=round(overlap(base_box,entry["box"]),4)
+    return row
 
 
 def compare(crop, points, rec, embed, refs, labels, sequence, detect_ms):
@@ -301,13 +350,22 @@ def run():
         row=compare(test,None,rec,embed,refs,["ref0","ref1"],1,1.0)
         assert all(row[m]["candidate"]=="ref0" for m in names)
         assert row["same_top"] and all(row[m]["cos"]>.99 for m in names)
+        assert len(bench(test,det,embed,refs[3],["a","b"],0))==4
         print("SMOKE OK")
         return
-    refs,labels=gallery(Path(FACE_DIR),embed)
+    fast=opt.get("benchmark","yunet_intel")=="yunet_intel"
+    refs,labels=gallery(Path(FACE_DIR),embed,[3] if fast else range(4))
+    if fast:
+        print("MULTI YuNet Intel 0095",profiles)
+        bench(test,det,embed,refs[0],labels,0)
     gc.collect()
     out=Path("/config")/datetime.now(timezone.utc).strftime("multi-%Y%m%dT%H%M%SZ.json")
     data=dict(frames=0,faces=0,errors=0,start=stamp(),models=names)
-    totals={m:[] for m in names}
+    keys=[p[0] for p in profiles] if fast else names
+    data["models"]=["intel"] if fast else names
+    totals={m:[] for m in keys}
+    if fast:
+        data["profiles"]={m:dict(hits=0,miss=0,extra=0,other_box=0,disagree=0) for m in keys}
     def report(status):
         data.update(updated=stamp(),status=status)
         for m,v in totals.items():
@@ -340,6 +398,32 @@ def run():
                 continue
             try:
                 data["frames"]+=1
+                if fast:
+                    row=bench(img,det,embed,refs[0],labels,poll)
+                    has_face=any(r["box"] for r in row.values())
+                    if has_face and not duplicate:
+                        data["faces"]+=1
+                        b=row["base"]
+                        for m,r in row.items():
+                            stats=data["profiles"][m]
+                            if not b["box"]:
+                                stats["extra"]+=int(bool(r["box"]))
+                            elif not r["box"]:
+                                stats["miss"]+=1
+                            elif r["iou"]<.5:
+                                stats["other_box"]+=1
+                            else:
+                                stats["hits"]+=1
+                                stats["disagree"]+=int(r["candidate"]!=b["candidate"])
+                                totals[m].append(r["total_ms"])
+                    row.update(capture_request=at,duplicate=duplicate,poll=poll)
+                    with out.with_suffix(".jsonl").open("a") as f:
+                        f.write(json.dumps(row)+"\n")
+                    if has_face:
+                        print("YUNET sample",json.dumps(row,separators=(",",":")))
+                    if poll%5==1:
+                        print("YUNET detect_ms",*[m+"="+str(row[m]["detect_ms"]) for m in keys])
+                    continue
                 t=clock()
                 found=cut(img,det)
                 if found:

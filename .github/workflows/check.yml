@@ -51,3 +51,4 @@ jobs:
           persist-credentials: false
       - run: docker build -t local-multi frigate_multi
       - run: docker run --rm local-multi --smoke
+      - run: docker run --rm -v "$PWD:/tests:ro" -w /tests --entrypoint python3 local-multi test_yunet.py
