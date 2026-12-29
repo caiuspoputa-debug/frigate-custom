@@ -4,7 +4,7 @@
 </style>
 <header><h1>Jurnal facial</h1><a href="../">Înapoi la camere</a></header>
 <p>Intel 0095 decide pe două cadre. Large este doar pentru comparație. O decizie transmisă nu confirmă deschiderea fizică. Evaluările tale rămân locale și nu modifică galeria.</p>
-<nav><select id="filter" aria-label="Filtru"><option value="all">Toate probele</option><option value="sent">Transmise către automatizare</option><option value="diff">Modele în dezacord</option><option value="no">Respinse</option><option value="pending">Neevaluate</option><option value="wrong">Greșite</option></select><button id="refresh">Actualizează</button><small id="count"></small></nav>
+<nav><select id="filter" aria-label="Filtru"><option value="all">Toate probele</option><option value="sent">Transmise către automatizare</option><option value="diff">Modele în dezacord</option><option value="no">Respinse</option><option value="pending">Neevaluate</option><option value="wrong">Greșite</option></select><button id="refresh">Actualizează</button><button id="recent">Copiază în Recunoașteri recente</button><small id="count"></small></nav>
 <div id="msg" role="status"></div><main></main><button id="more" hidden>Mai vechi</button>
 <dialog><button>Închide</button><img alt="Imagine mărită"></dialog>
 <script>
@@ -33,5 +33,25 @@ function show(){
  if(!visible)el(main,'p',rows.length?'Nicio probă cu acest filtru pe paginile încărcate.':'Încă nu sunt probe. Actualizează după o trecere prin fața camerei.')
 }
 async function load(reset){try{let r=await fetch('rows'+(reset?'':'?before='+rows.at(-1).id));if(!r.ok)throw Error();let page=await r.json();rows=reset?page:rows.concat(page);more.hidden=page.length<40;msg.textContent='';show()}catch{msg.textContent='Jurnal indisponibil. Reîncearcă după pornirea modelelor.'}}
+$('#recent').onclick=async function(){
+ if(!this.dataset.armed){
+  msg.textContent='Copiezi cel mult 15 decupaje recente de la camera Intel, indiferent de filtru. La atingerea limitei save_attempts vor fi eliminate capturile cele mai vechi din lista recentă. Numele se atribuie manual.';
+  this.dataset.armed='1';
+  this.textContent='Confirmă copierea';
+  this.timer=setTimeout(()=>{delete this.dataset.armed;this.textContent='Copiază în Recunoașteri recente';msg.textContent=''},30000);
+  return;
+ }
+ clearTimeout(this.timer);
+ delete this.dataset.armed;
+ this.textContent='Copiază în Recunoașteri recente';
+ this.disabled=true;
+ try{
+  const res=await fetch('recent',{method:'POST',headers:{'X-Review':'1'}});
+  if(!res.ok)throw Error();
+  const data=await res.json();
+  msg.textContent=data.limit?'Capturi adăugate în Recunoașteri recente: '+data.added+'. Reîncarcă biblioteca de fețe.':'Salvarea este oprită (save_attempts = 0).';
+ }catch{msg.textContent='Import incomplet. Verifică biblioteca de fețe.'}
+ finally{this.disabled=false}
+};
 filter.onchange=show;more.onclick=()=>load(false);$('#refresh').onclick=()=>load(true);load(true)
 </script></html>

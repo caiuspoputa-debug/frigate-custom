@@ -61,7 +61,7 @@ class Store:
             row=c.execute(f"SELECT {col} FROM reviews WHERE id=?",(key,)).fetchone()
             return row[0] if row else None
 
-def serve(store,port=8764):
+def serve(store,port=8764,recent=None):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args): pass
         def respond(self,data,mime='application/json',status=200):
@@ -92,7 +92,15 @@ def serve(store,port=8764):
 
         def do_POST(self):
             m=re.fullmatch('/vote/([0-9]{1,18})/(correct|wrong|reset)',self.path)
-            if not m or self.headers.get('X-Review')!='1' or self.headers.get('Sec-Fetch-Site','same-origin')!='same-origin':
+            if self.headers.get('X-Review')!='1' or self.headers.get('Sec-Fetch-Site','same-origin')!='same-origin':
+                return self.respond(b'{}',status=403)
+            if self.path == '/recent' and recent is not None:
+                try:
+                    count=recent.import_latest(store)
+                    return self.respond(json.dumps({"added":count,"limit":recent.limit}).encode())
+                except Exception:
+                    return self.respond(b'{}',status=500)
+            if not m:
                 return self.respond(b'{}',status=403)
             ok=store.update(int(m[1]),'vote',None if m[2]=='reset' else m[2])
             self.respond(b'{}',status=200 if ok else 404)

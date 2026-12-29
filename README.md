@@ -10,7 +10,7 @@ Trei aplicații pentru sisteme **amd64**, bazate pe Frigate 0.18.4. Fiecare se i
 | --- | --- | --- | --- |
 | Small și Large aleg aceeași persoană? | [Frigate Diagnostic (Single)](frigate_diagnostic/DOCS.md) · 0.18.4-5 | Server Frigate configurabil | Scoruri, timpi de clasificare și acord între modele, fără nume |
 | Ce model e mai rapid și ce fețe mici ratează YuNet la 640 px? | [Diagnostic Multi-Model](frigate_multi/DOCS.md) · 0.18.4-4 | Custom Autonomous pornit | Patru modele sau patru variante YuNet cu Intel, nume propuse și dimensiuni în pixeli |
-| Cum rulez independent și verific fiecare decizie Intel? | [Custom Autonomous](frigate_custom/DOCS.md) · 0.18.4-7 | Camere directe sau go2rtc local | Frigate complet, reîncercări, MQTT și jurnal vizual în testul Intel |
+| Cum rulez independent și verific fiecare decizie Intel? | [Custom Autonomous](frigate_custom/DOCS.md) · 0.18.4-8 | Camere directe sau go2rtc local | Frigate complet, reîncercări, MQTT și jurnal vizual în testul Intel |
 
 ## Pe ce sistem am testat?
 

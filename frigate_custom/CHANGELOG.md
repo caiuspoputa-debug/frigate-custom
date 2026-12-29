@@ -1,3 +1,7 @@
+# 0.18.4-8
+
+Intel face crops now appear in the local Recent Recognitions list, including rejected probes. Assign a name manually in the face library. The journal can also copy up to 15 recent crops on request. The existing save_attempts limit applies. Access thresholds, the two-frame rule and MQTT remain unchanged.
+
 # 0.18.4-7
 
 After the Intel confirmation cooldown, a missing or rejected face uses retry_unknown_seconds again (1 second by default). Two fresh matching frames and the existing thresholds remain required. Added a Custom badge to the [Frigate icon](https://github.com/blakeblackshear/frigate-hass-addons/tree/master/frigate) under LICENSE-addons.

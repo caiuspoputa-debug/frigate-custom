@@ -7,11 +7,12 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 import cv2
-from frigate.const import MODEL_CACHE_DIR
+from frigate.const import FACE_DIR, MODEL_CACHE_DIR
 from .observer import IntelObserver
 from .recognizers import GalleryRecognizer
 from .journal import Store,serve
 from .policy import Pair
+from .recent import Recent
 
 log=logging.getLogger(__name__)
 
@@ -24,7 +25,8 @@ class Primary(IntelObserver):
         self.large=large
         self.tasks=queue.Queue(4)
         self.store=Store("/data/face-review.sqlite")
-        self.server=serve(self.store)
+        self.recent=Recent(FACE_DIR, self.cfg.save_attempts, camera)
+        self.server=serve(self.store, recent=self.recent)
         self.rec=None
         self.generation=0
         cv2.setNumThreads(2)
@@ -105,7 +107,7 @@ class Primary(IntelObserver):
         a,b,c,d=coords
         crop=src[b:d,a:c].copy()
         status="pair" if pair else ("first" if track.first else "rejected")
-        info=dict(camera=self.camera,event=obj["id"],route=route,status=status,
+        info=dict(camera=self.camera,event=obj["id"],frame_time=ts,route=route,status=status,
                   name=rank[0] if rank else None,best=best[0] if best else None,second=second,
                   cos=float(best[1]) if best else 0.,margin=float(best[2]) if best else 0.,
                   ms=elapsed,w=c-a,h=d-b)
@@ -117,6 +119,7 @@ class Primary(IntelObserver):
         key=self.store.put(info,jpg(crop) if crop.size else b"",jpg(src))
         log.info("INTEL_PRIMARY review=%d status=%s face_px=%dx%d total_ms=%.1f",key,status,c-a,d-b,elapsed)
         if crop.size:
+            self.recent.submit(info,crop)
             try: self.tasks.put_nowait((key,crop))
             except queue.Full: log.warning("Large diagnostic busy review=%s",key)
         if pair and -.1<=time.time()-ts<=1.5:

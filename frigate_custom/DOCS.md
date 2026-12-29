@@ -1,6 +1,6 @@
 # Frigate Custom Autonomous
 
-**0.18.4-7 · Home Assistant amd64 · bazat pe Frigate 0.18.4**
+**0.18.4-8 · Home Assistant amd64 · bazat pe Frigate 0.18.4**
 
 > **Intel 0095 este în teste directe, cu yala activă pe camera selectată.** În acest test, Intel furnizează identitatea folosită de automatizarea de acces. Large rulează separat, doar pentru diagnostic. Nu poate confirma, bloca sau înlocui decizia Intel. Pragurile sunt experimentale. Precizia pentru necunoscuți, distanța utilă și atingerea constantă a țintei de 200 ms rămân de verificat.
 
@@ -65,6 +65,15 @@ intel_primary: false
 
 În testul Intel, după încărcarea galeriei verifică `CUSTOM local gallery` și `INTEL_PRIMARY ready` în jurnal. Evaluează rezultatul la o trecere nouă. Butoanele **Corect** și **Greșit** din jurnalul vizual nu adaugă fotografii în galerie.
 
+### Cum atribui manual capturile Intel
+
+În modul Intel principal, deschide **Biblioteca de fețe → Recunoașteri recente** din Custom. Capturile noi apar grupate după eveniment. Actualizează pagina dacă era deja deschisă. Deschide grupul și verifică fiecare decupaj înainte de a selecta persoana. Poți atribui și o imagine respinsă dacă ești sigur de identitate. Verifică apoi numărul de imagini din profil. La atribuire, Custom reîncarcă local galeria. Aplicația Frigate originală poate rămâne oprită.
+
+- `face_recognition.save_attempts` stabilește numărul de fotografii păstrate în lista recentă, indiferent de numărul grupurilor. La atingerea limitei ies cele mai vechi. Zero oprește adăugarea în listă și importul, iar jurnalul propriu continuă să funcționeze.
+- Un decupaj respins sau cu o singură confirmare este salvat ca `unknown`. Titlul grupului poate reflecta rezultatul întregului eveniment. Pentru o decizie individuală verifică **Jurnal facial**. Interfața standard poate afișa cosinusul Intel în format procentual. Acesta nu reprezintă o probabilitate.
+- Pentru capturi anterioare actualizării, alege **Jurnal facial → Copiază în Recunoașteri recente** și confirmă. Se copiază cel mult 15 decupaje disponibile de la camera Intel, indiferent de filtrul vizual și în limita configurată. Importul manual poate readuce capturi atribuite anterior. Nu se execută automat la repornire.
+- Salvarea în lista recentă, copierea din jurnal și evaluările nu înscriu automat o identitate și nu trimit comenzi către yală. Numai atribuirea explicită modifică profilul folosit la recunoașterile viitoare.
+
 ### Ce se păstrează la schimbarea modului
 
 La schimbarea modului se păstrează configurația anterioară în `saved-<mod>.yml`. Dacă există o configurație salvată pentru modul ales, aceasta are prioritate față de `original.yml`. Modificările din Frigate original nu se sincronizează automat. Editează fișierele cu aplicația oprită.
@@ -78,6 +87,7 @@ face_recognition:
   enabled: true
   custom_model: native
   model_size: large
+  save_attempts: 15
   retry_cameras: [camera_intrare]
   retry_unknown_seconds: 1
   retry_known_seconds: 10

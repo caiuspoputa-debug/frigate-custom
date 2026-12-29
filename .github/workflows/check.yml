@@ -82,16 +82,18 @@ jobs:
               assert "sample=42 face_px=50x64 area_px2=3200 frame_px=1280x720" in fmt % tuple(values)
           from frigate.data_processing.common.face.primary import Primary
           from frigate.data_processing.common.face.journal import Store
-          import time
+          import time, cv2
           prim=Primary.__new__(Primary)
           prim.cfg=SimpleNamespace(detection_threshold=.7,retry_unknown_seconds=1,retry_known_seconds=10)
           prim.tracks={}
+          from frigate.data_processing.common.face.recent import Recent
+          prim.recent=Recent("/tmp/test-faces",15,"entry")
           prim.det,prim.rec,prim.tasks=detector,ranker,Mock()
           prim.rec.runner_up="alternate"
           prim.min_area=1800
           prim.camera="entry"
           prim.store=Store("/tmp/test.db")
-          obj=dict(camera="entry",id="sample",label="person",box=[0,0,1280,720],frame_time=time.time()-.5,false_positive=False)
+          obj=dict(camera="entry",id="100.1-sample",label="person",box=[0,0,1280,720],frame_time=time.time()-.5,false_positive=False)
           image=np.zeros((1080,1280),dtype=np.uint8)
           assert prim.inspect(obj,image) is None
           assert prim.inspect(obj,image) is None
@@ -99,6 +101,12 @@ jobs:
           assert prim.inspect(obj,image)["name"]=="example"
           assert prim.inspect(obj,image) is None
           assert len(prim.store.page(100))==2
+          prim.recent.pending.join()
+          attempts=list(prim.recent.folder.glob("*.webp"))
+          assert len(attempts)==2
+          assert all(cv2.imread(str(p)) is not None for p in attempts)
+          assert {p.name.split("-")[3] for p in attempts}=={"unknown","example"}
+          assert prim.recent.import_latest(prim.store)==0
           from standalone import configure_journal
           configure_journal()
           assert "custom-journal/" in Path("/opt/frigate/web/index.html").read_text()
