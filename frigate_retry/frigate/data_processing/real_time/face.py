@@ -253,7 +253,65 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
 
         face: dict[str, Any] | None = None
 
-        if self.requires_face_detection:
+        paired = (getattr(self,"lab_extra",False) and self.face_config.lab_full_retry
+                  and self.requires_face_detection)
+        if paired:
+            from frigate.data_processing.common.face.recheck import resolve
+            if not self.face_detector or not obj_data.get("box"):
+                return
+            started = time.monotonic()
+            bgr = cv2.cvtColor(frame, cv2.COLOR_YUV2BGR_I420)
+            height,width = bgr.shape[:2]
+            left,top,right,bottom = obj_data["box"]
+            cfg = self.face_config
+            def probe(cap):
+                view = bgr
+                if cap:
+                    view = cv2.resize(bgr,(cap,max(1,round(height*cap/width))),
+                                      interpolation=cv2.INTER_AREA)
+                h,w = view.shape[:2]
+                self.face_detector.setInputSize((w,h))
+                faces = self.face_detector.detect(view)[1]
+                if faces is None:
+                    return None
+                candidates = []
+                for item in faces:
+                    if not np.isfinite(item).all() or item[-1] < cfg.detection_threshold:
+                        continue
+                    x,y,bw,bh = item[:4]*np.array([width/w,height/h]*2)
+                    if not (left <= x+bw/2 < right and top <= y+bh/2 < bottom):
+                        continue
+                    x0,y0 = max(0,int(x)),max(0,int(y))
+                    x1,y1 = min(width,x0+int(bw)),min(height,y0+int(bh))
+                    if min(x1-x0,y1-y0)<16:
+                        continue
+                    if candidates:
+                        return "ambiguous",None,None
+                    pts = np.float32(item[4:14].reshape(5,2)*[width/w,height/h]-[x0,y0])
+                    candidates.append(((x0,y0,x1,y1),pts))
+                if not candidates:
+                    return None
+                box,pts = candidates[0]
+                if area(box) < self.config.cameras[camera].face_recognition.min_area:
+                    return None
+                x0,y0,x1,y1 = box
+                crop = bgr[y0:y1,x0:x1]
+                return box,crop,self.recognizer.rank(crop,pts)
+
+            minimum = cfg.lab_min_cosine
+            if minimum is not None:
+                minimum = max(minimum,cfg.recognition_threshold,cfg.unknown_score+1e-8)
+            match,route = resolve(probe,cfg.lab_yunet_width,width,minimum,cfg.lab_min_margin)
+            if diagnostics:
+                logger.info("FACE_DIAG route=%s width=%d total_ms=%.1f",route,
+                            cfg.lab_yunet_width,1000*(time.monotonic()-started))
+                stats[1] += 1
+            if match is None:
+                self.__update_metrics(datetime.datetime.now().timestamp() - start)
+                return
+            _,face_frame,ranked = match
+            res = ranked[:2]
+        elif self.requires_face_detection:
             logger.debug("Running manual face detection.")
             person_box = obj_data.get("box")
 
@@ -326,12 +384,14 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
 
         if diagnostics:
             classify_start = time.monotonic()
-        if getattr(self,"lab_extra",False):
+        if paired:
+            pass
+        elif getattr(self,"lab_extra",False):
             res = self.recognizer.classify(face_frame,
                 self.lab_points if self.requires_face_detection else None)
         else:
             res = self.recognizer.classify(face_frame)
-        if diagnostics:
+        if diagnostics and not paired:
             now = time.monotonic()
             stats[1] += 1
             usage = resource.getrusage(resource.RUSAGE_SELF)
@@ -376,7 +436,7 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
         )
 
         # A previous match must never substitute for current face evidence.
-        if camera in self.face_config.retry_cameras:
+        if paired or camera in self.face_config.retry_cameras:
             if (not weighted_sub_label or sub_label == "unknown"
                     or sub_label != weighted_sub_label or not 0 < score <= 1):
                 self.__update_metrics(datetime.datetime.now().timestamp() - start)

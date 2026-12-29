@@ -257,6 +257,7 @@ class FaceRecognitionConfig(FrigateBaseModel):
     lab_min_cosine: float | None = Field(default=None, ge=0, le=1)
     lab_min_margin: float | None = Field(default=None, ge=0, le=2)
     lab_yunet_width: int = Field(default=0, ge=0, le=4096, strict=True)
+    lab_full_retry: bool = Field(default=False, strict=True)
     lab_read_gallery: bool = Field(default=False, strict=True)
     retry_diagnostics: bool = Field(default=False, strict=True)
     arcface_openvino_cpu: bool = Field(default=False, strict=True)

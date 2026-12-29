@@ -112,7 +112,7 @@ class LabRecognizer(ArcFaceRecognizer):
                    else self.net.feature(aligned))
             return [raw.reshape(-1).copy()]
 
-    def classify(self, face_image, points=None):
+    def rank(self, face_image, points=None):
         if not self.mean_embs:
             self.build()
         if len(self.mean_embs)<2:
@@ -130,6 +130,14 @@ class LabRecognizer(ArcFaceRecognizer):
         margin = cos-second
         if cfg.retry_diagnostics:
             logger.info("FACE_DIAG model=%s cos=%.5f margin=%.5f",cfg.lab_model,cos,margin)
+        return label,min(1.0,cos),margin
+
+    def classify(self, face_image, points=None):
+        ranked = self.rank(face_image,points)
+        if ranked is None:
+            return None
+        label,cos,margin = ranked
+        cfg = self.config.face_recognition
         if (cfg.lab_min_cosine is None or cfg.lab_min_margin is None or
             cos<cfg.lab_min_cosine or margin<=cfg.lab_min_margin):
             return None

@@ -15,6 +15,7 @@ jobs:
           /tmp/check/bin/pip install PyYAML "pydantic>=2,<3"
           /tmp/check/bin/python test_retry.py
           /tmp/check/bin/python test_gallery.py
+          /tmp/check/bin/python test_recheck.py
       - run: docker build -t local-lab frigate_retry
       - run: |
           docker run --rm --network none --entrypoint python3 -i local-lab - <<'PY'

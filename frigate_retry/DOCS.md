@@ -64,3 +64,11 @@ Pentru intel și sface, FACE_DIAG raportează cos și margin. Fără ambele prag
 Pentru calibrare, separă trecerile folosite la reglaj de cele folosite la validare. Include persoane înscrise și necunoscute cu acordul lor, zi și seară, la repere de distanță măsurate. Numără identificările greșite, respingerile și fețele omise pe fiecare distanță. Compară mediana și percentila 90, inclusiv detecția. Nu folosi aceste rezultate de laborator pentru autorizarea accesului.
 
 Modelele [SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface) și [Intel 0095](https://github.com/openvinotoolkit/open_model_zoo/tree/master/models/intel/face-reidentification-retail-0095) se descarcă separat cu verificarea amprentelor. Vezi și [protocolul diagnosticului](https://github.com/caiuspoputa-debug/frigate-custom/blob/main/frigate_multi/DOCS.md).
+
+## Intel 0095 cu reverificare
+
+În blocul existent face_recognition setează lab_model la intel, lab_yunet_width la 640, lab_full_retry la true și retry_diagnostics la true. Adaugă camera în retry_cameras. Alege două praguri locale numai după calibrare. Fără ele testul măsoară ambele treceri fără să emită identități. Similaritatea brută nu poate fi convertită automat în scorul modelului nativ.
+
+Cu YuNet și lab_full_retry activ, prima trecere folosește cadrul întreg la lățimea configurată. Se acceptă numai fețe cu centrul în zona persoanei urmărite. Intel primește mereu pixelii originali. Dacă lipsește o detecție sau scorurile sunt insuficiente, a doua trecere folosește același cadru complet la rezoluția detect, fără mărire artificială. Rezultatele trebuie să respecte și pragurile Frigate. Mai multe fețe eligibile în aceeași regiune, nume în conflict sau o suprapunere sub 50% duc la respingere. Dacă imaginea încape deja în lățimea aleasă, se face o singură trecere. Modul se aplică numai ramurii YuNet, fără atributul face furnizat de detectorul de obiecte.
+
+FACE_DIAG route indică fast, full, native sau motivul respingerii. total_ms include ambele treceri dacă sunt necesare. Nu include încărcarea fluxului sau timpul de așteptare între cadre. MQTT rămâne blocat. Galeria prin lab_read_gallery și orice flux furnizat de o altă instanță depind de disponibilitatea ei.
