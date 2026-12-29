@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="ro">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Fotografia evenimentului</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin:0; background:#09101a; color:#ecf4ff; font:15px system-ui;
+      height:100vh; height:100dvh; max-height:var(--visible,100dvh);
+      display:flex; flex-direction:column; text-align:center; overflow:hidden }
+    header, footer { padding:10px; background:#142131; display:flex;
+      align-items:center; justify-content:center; gap:12px }
+    header { justify-content:space-between; gap:6px; flex-wrap:wrap }
+    small { color:#aac9df; font-size:12px }
+    main { flex:1; min-height:0; position:relative; overflow:hidden; touch-action:none;
+      user-select:none; display:grid; place-items:center; cursor:grab }
+    main:active { cursor:grabbing }
+    img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; pointer-events:none }
+    button { border:0; border-radius:14px; min-width:50px; height:46px;
+      color:white; background:#2c415a; font:600 19px system-ui; cursor:pointer }
+    #reset { background:#96e4db; color:#102031; width:92px; font-size:16px }
+    #live { background:#c92940; font:700 15px system-ui; min-width:84px;
+      letter-spacing:1px; height:44px; border-radius:22px }
+    #live:disabled { background:#425165; cursor:default }
+    p { padding:20px }
+    footer { padding-bottom:max(10px,env(safe-area-inset-bottom)) }
+  </style>
+</head>
+<body>
+  <header><b>Poartă</b><small id="time"></small><button id="live" disabled>▶ LIVE</button></header>
+  <main>
+    <p role="status">Deschide fotografia din notificare.</p>
+    <img hidden alt="Fotografia evenimentului" draggable="false">
+  </main>
+  <footer>
+    <button id="minus" aria-label="Micșorează">−</button>
+    <button id="reset" aria-label="Încadrează">100%</button>
+    <button id="plus" aria-label="Mărește">+</button>
+  </footer>
+  <script>
+    'use strict';
+    const el = selector => document.querySelector(selector);
+    const box = el('main'), img = el('img'), info = el('p');
+    const points = new Map();
+    let z = 1, x = 0, y = 0, last = '', previous;
+
+    function draw() {
+      const w = box.clientWidth, h = box.clientHeight;
+      const ratio = img.naturalWidth / (img.naturalHeight || 1) || 1;
+      const dx = Math.max(0, (Math.min(w, h * ratio) * z - w) / 2);
+      const dy = Math.max(0, (Math.min(h, w / ratio) * z - h) / 2);
+      x = Math.max(-dx, Math.min(dx, x));
+      y = Math.max(-dy, Math.min(dy, y));
+      img.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + z + ')';
+      el('#reset').textContent = Math.round(z * 100) + '%';
+    }
+
+    function zoom(value, a = 0, b = 0, c = a, d = b) {
+      value = Math.max(1, Math.min(8, value));
+      x = c + (x - a) * value / z;
+      y = d + (y - b) * value / z;
+      z = value;
+      draw();
+    }
+    el('#minus').onclick = () => zoom(z / 1.5);
+    el('#reset').onclick = () => zoom(1);
+    el('#plus').onclick = () => zoom(z * 1.5);
+
+    function center() {
+      const [a, b = a] = points.values();
+      const r = box.getBoundingClientRect();
+      return a ? [
+        (a.clientX + b.clientX - r.left - r.right) / 2,
+        (a.clientY + b.clientY - r.top - r.bottom) / 2,
+        Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1
+      ] : null;
+    }
+    box.onpointerdown = e => {
+      box.setPointerCapture(e.pointerId);
+      points.set(e.pointerId, e);
+      previous = center();
+    };
+    box.onpointermove = e => {
+      if (!points.has(e.pointerId)) return;
+      points.set(e.pointerId, e);
+      const p = center();
+      zoom(z * p[2] / previous[2], previous[0], previous[1], p[0], p[1]);
+      previous = p;
+    };
+    box.onpointerup = box.onpointercancel = box.onlostpointercapture = e => {
+      points.delete(e.pointerId);
+      previous = center();
+    };
+    box.ondblclick = e => {
+      const r = box.getBoundingClientRect();
+      zoom(z > 1 ? 1 : 2.5, e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
+    };
+
+    // Camera vine din YAML-ul cardului. Notificarea selectează doar evenimentul.
+    const camera = new URLSearchParams(location.search).get('camera') || '';
+    let host = null;
+    try {
+      if (parent !== window) host = parent.document.querySelector('home-assistant');
+    } catch { /* Panoul trebuie să folosească aceeași origine. */ }
+    if (host && /^camera\.[a-z0-9_]+$/.test(camera)) {
+      el('#live').disabled = false;
+      el('#live').onclick = () => host.dispatchEvent(new CustomEvent('hass-more-info', {
+        bubbles:true, composed:true, detail:{entityId:camera}
+      }));
+    }
+
+    img.onload = () => { info.hidden = true; img.hidden = false; zoom(1); };
+    img.onerror = () => {
+      img.hidden = true;
+      info.hidden = false;
+      info.textContent = 'Fotografia nu este disponibilă. Verifică legătura sau vechimea evenimentului.';
+    };
+
+    function refresh() {
+      let query = location.search;
+      try {
+        if (parent !== window) query = parent.location.search;
+      } catch {
+        info.textContent = 'Verifică adresa locală a cardului din Home Assistant.';
+        return;
+      }
+      const id = new URLSearchParams(query).get('eveniment') || '';
+      if (id === last) return;
+      last = id;
+      img.hidden = true;
+      img.removeAttribute('src');
+      info.hidden = false;
+      el('#time').textContent = '';
+      if (!/^\d{10}\.\d{1,9}-[a-z0-9]{1,24}$/i.test(id)) {
+        info.textContent = 'Deschide fotografia din notificare.';
+        return;
+      }
+      info.textContent = 'Se încarcă fotografia…';
+      el('#time').textContent = new Date(parseFloat(id) * 1000).toLocaleString('ro-RO');
+      img.src = '/api/frigate/notifications/' + id + '/snapshot.jpg?bbox=0&crop=0';
+    }
+
+    function fit() {
+      if (window.frameElement) {
+        const top = window.frameElement.getBoundingClientRect().top;
+        const height = Math.max(180, parent.innerHeight - Math.max(0, top));
+        document.body.style.setProperty('--visible', height + 'px');
+      }
+      draw();
+    }
+    window.onresize = fit;
+    fit();
+    refresh();
+    // Verifică doar URL-ul panoului. Imaginea se cere la schimbarea ID-ului.
+    setInterval(refresh, 800);
+  </script>
+</body>
+</html>

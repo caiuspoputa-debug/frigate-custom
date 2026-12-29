@@ -1,0 +1,10 @@
+# Tablou de bord NOU, cu URL-ul poarta-fotografie.
+# Înlocuiește camera.intrare_demo cu aceeași entitate ca în automatizare.
+views:
+  - title: Fotografie
+    path: poza
+    type: panel
+    cards:
+      - type: iframe
+        url: "/local/poarta-zoom-v1.html?v=2&camera=camera.intrare_demo"
+        allow_open_top_navigation: false

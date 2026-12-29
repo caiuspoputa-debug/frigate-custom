@@ -3,14 +3,14 @@
 alias: Frigate - Persoană la intrare
 description: >-
   Trimite fotografia evenimentului pe două telefoane Android.
-  Apăsarea deschide fotografia în browser. LIVE deschide camera.
+  Apăsarea deschide panoul Home Assistant cu fotografia fără contur și zoom.
+  LIVE deschide camera atât din notificare, cât și din panou.
 triggers:
   - trigger: mqtt
     topic: frigate/events
 variables:
   camera_frigate: intrare_demo
-  camera_live: camera.intrare_demo
-  adresa_ha: "https://ha.example.invalid"
+  camera_live: camera.intrare_demo  # Aceeași entitate în panou-fotografie.yaml.
   prag_persoana: 0.75
   eveniment: "{{ trigger.payload_json.get('after', {}) }}"
 conditions:
@@ -24,6 +24,7 @@ conditions:
 actions:
   - variables:
       poza: "/api/frigate/notifications/{{ eveniment.id }}/snapshot.jpg?bbox=0&crop=0"
+      pagina: "/poarta-fotografie/poza?eveniment={{ eveniment.id }}"
       mesaj: "Persoană detectată la ora {{ now().strftime('%H:%M') }}"
   # Opțional. Elimină această acțiune dacă nu ai creat contorul.
   - action: counter.increment
@@ -35,7 +36,7 @@ actions:
       message: "{{ mesaj }}"
       data:
         image: "{{ poza }}"
-        clickAction: "deep-link://{{ adresa_ha }}{{ poza }}"
+        clickAction: "{{ pagina }}"
         actions:
           - action: URI
             title: LIVE
@@ -58,7 +59,7 @@ actions:
               message: "{{ mesaj }}"
               data:
                 image: "{{ poza }}"
-                clickAction: "deep-link://{{ adresa_ha }}{{ poza }}"
+                clickAction: "{{ pagina }}"
                 actions:
                   - action: URI
                     title: LIVE
@@ -74,7 +75,7 @@ actions:
           message: "{{ mesaj }}"
           data:
             image: "{{ poza }}"
-            clickAction: "deep-link://{{ adresa_ha }}{{ poza }}"
+            clickAction: "{{ pagina }}"
             actions:
               - action: URI
                 title: LIVE

@@ -135,7 +135,7 @@ Pragurile testului direct sunt în codul `policy.py` și `observer.py`. Câmpuri
 
 ## 5. MQTT, notificări și impulsul yalei
 
-Pentru alerte pe telefon, vezi [ghidul cu fotografii fără contur, zoom și buton LIVE](NOTIFICARI.md) și [automatizarea YAML completă](examples/notificari-android.yaml). Ghidul include testul pe date mobile cu Tailscale.
+Pentru alerte pe telefon, urmează [ghidul de instalare a panoului cu zoom și LIVE](NOTIFICARI.md). Instalează mai întâi pagina și panoul, apoi testează o notificare pe un singur telefon înainte de a activa automatizarea. Ghidul include verificarea pe date mobile cu Tailscale.
 
 La prefixul implicit, `frigate/events` rămâne sursa evenimentelor de persoană. Confirmările faciale Intel se urmăresc pe `frigate/tracked_object_update`. Dacă ai schimbat prefixul, adaptează ambele topicuri.
 

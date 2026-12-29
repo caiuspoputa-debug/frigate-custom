@@ -4,6 +4,8 @@ Trei aplicații pentru sisteme **amd64**, bazate pe Frigate 0.18.4. Fiecare se i
 
 > **Intel 0095 este în teste directe pe o cameră de acces.** În configurația testată, Intel poate declanșa prin Home Assistant o comandă reală a yalei. Large rulează doar pentru comparație. Testul continuă, iar precizia, distanța utilă și timpul până la deschidere sunt în curs de evaluare. La prima instalare, Custom are selectat profilul `preview`, cu MQTT oprit.
 
+**[Notificări Android cu fotografie, zoom și LIVE în Home Assistant](frigate_custom/NOTIFICARI.md)** — ghid pentru Frigate Custom, cu pagina HTML, panoul YAML, testul pe un telefon și automatizarea completă.
+
 ## Ce aplicație aleg?
 
 | Întrebarea ta | Aplicație și versiune | Sursa imaginilor | Ce obții |

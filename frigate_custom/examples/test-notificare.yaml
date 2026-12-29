@@ -1,0 +1,16 @@
+# Pentru Instrumente → Acțiuni → Mod YAML. O singură trimitere pe un singur telefon.
+# Înlocuiește telefonul, camera și AMBELE apariții ale ID_EVENIMENT.
+action: notify.mobile_app_telefon_demo_1
+data:
+  title: Test fotografie și LIVE
+  message: Apasă pentru fotografie sau alege LIVE.
+  data:
+    image: "/api/frigate/notifications/ID_EVENIMENT/snapshot.jpg?bbox=0&crop=0"
+    clickAction: "/poarta-fotografie/poza?eveniment=ID_EVENIMENT"
+    actions:
+      - action: URI
+        title: LIVE
+        uri: "entityId:camera.intrare_demo"
+    priority: high
+    ttl: 0
+    channel: Intrare
