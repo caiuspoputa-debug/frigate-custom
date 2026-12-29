@@ -1,29 +1,79 @@
 # Frigate Diagnostic Multi-Model
 
-Comparație experimentală pentru amd64, cu Frigate Custom Autonomous din acest depozit pornit. Sursa este exclusiv API-ul intern al Custom Autonomous pe portul 5000. Nu sunt necesare parole, acces Supervisor, porturi publicate sau MQTT. Citește imaginile camerei din API-ul intern Custom. Directorul media este accesibil doar pentru citire. Configurează camera folosind cheia exactă din Custom Autonomous înainte de pornire. Setarea implicită camera_test este un marcaj și blochează pornirea până la înlocuire.
+**0.18.4-4 · Home Assistant amd64 · pornire manuală**
 
-## YuNet și Intel 0095
+Alege între două teste. `four_models` compară patru modele care propun un nume pentru aceeași față. `yunet_intel` păstrează Intel 0095 și schimbă metoda prin care YuNet găsește fața. Astfel poți vedea separat efectul rezoluției și al modelului.
 
-Modul implicit benchmark: yunet_intel compară, în ordine rotativă pe același JPEG, rezoluția integrală cu un fir OpenCV (base), integrală cu două fire (parallel), lățimi maxime de 896 și 640 px cu două fire (w896, w640). Se păstrează proporțiile, pragul 0,7 și filtrul de arie în pixeli originali. Se proiectează dreptunghiul și reperele în imaginea originală înaintea alinierii pentru Intel. Încărcarea folosește infrastructura comună a celor patru modele. Numai Intel clasifică în acest test.
+> Aplicația nu publică MQTT și nu comandă yala. **Custom Autonomous poate comanda yala în paralel**, inclusiv în testul direct cu Intel. Dacă dorești o probă fără impuls, verifică separat automatizările de acces.
 
-YUNET detect_ms arată costul detectorului inclusiv redimensionarea. YUNET sample și JSONL includ box [x,y,lățime,înălțime], cos, margin și total_ms pentru fețele găsite. Totalul include detecția, alinierea și compararea, exclude transferul și intervalul între cereri. Sumarul exclude duplicatele. Pe fiecare profil, hits numără suprapunerile IoU de minimum 0,5 cu base, miss absențele, other_box suprapunerile mai mici, extra detecțiile când base nu vede față, disagree diferențele de candidat pe fețe suprapuse. Timpii din sumar folosesc hits. Un profil poate rata fețe mici chiar dacă mediana este bună. Verifică separat fețele sub 40 px lățime, necunoscuții și cazurile de lumină slabă. Acordul cu base nu demonstrează identitatea. Dacă toate variantele ratează o față, este necesar un reper independent.
+**Sistem de referință** — mini-PC x86-64 cu **Intel Core i5-4250U**, cameră Hikvision, detecție configurată la 1280 × 720 px și 5 cadre/s. Intervalul de eșantionare al diagnosticului este separat de frecvența camerei.
 
-Pentru comparația anterioară alege benchmark: four_models.
+## Pregătirea unei sesiuni
 
-## Utilizare
+1. Verifică imaginea în Custom Autonomous. Aplicația folosește o adresă internă fixă pentru Custom Autonomous instalat din același depozit, pe portul 5000. O instalare din alt depozit poate avea alt nume intern. Nu există un câmp de configurare pentru schimbarea sursei în această versiune. Serverul Frigate original poate rămâne oprit.
+2. Verifică dacă sunt înscrise cel puțin două persoane în `/media/frigate/clips/faces` din Home Assistant. Multi citește galeria standard, ignoră `train` și calculează reprezentările pentru fiecare model. Custom folosește o copie privată. Dacă ai schimbat înscrierile după import, compară conținutul galeriilor înainte de a interpreta diferențele de nume.
+3. În **Configurare**, înlocuiește `camera_test` cu cheia reală din Custom. Exemplul rulează două ore, cu o cerere la trei secunde.
 
-1. Confirmă că Frigate Custom Autonomous primește cadre, că există cel puțin două persoane înscrise în galeria locală standard și că ai permisiunea să folosești imaginile pentru acest test.
-2. În Configurare completează camera și durata în minute. Pornește manual. Oprește alte comparații pe durata probei pentru a reduce concurența pe CPU. Urmărește CPU, RAM și cadrele sărite ale instanței principale. Procesele au prioritate redusă, dar consumul de resurse nu este zero.
-3. Prima pornire descarcă aproximativ 454 MB din sursele originale și verifică amprentele fișierelor. Aplicația citește în memorie imaginile înscrise în /media/frigate/clips/faces, ignoră train și calculează separat cele patru galerii. Verifică MULTI GALLERY și MULTI READY în jurnal. Durata începe după pregătire.
-4. Aplicația cere un cadru la fiecare active_seconds (implicit 3 secunde), indiferent de evenimente. idle_seconds rămâne opțional pentru compatibilitate și este ignorat. Dacă analiza întârzie, rămâne în așteptare doar ultimul cadru. Jurnalul MULTI ACTIVE indică intervalul recent în milisecunde (gap_ms), cadrele înlocuite (dropped), cererile ratate (missed) și erorile.
-5. Se analizează cea mai mare față eligibilă de minimum 750 px² din fiecare cadru. Modelele rulează succesiv, în ordine rotativă. Rapoartele multi-*.json și multi-*.jsonl se găsesc în configurația proprie, cu ore UTC. Nu includ imagini sau vectori. duplicate marchează cadre identice cu captura anterioară. Exclude duplicatele din evaluările independente.
-6. Jurnalul local și fișierul JSONL includ numele din galerie sub candidate pentru fiecare model, chiar și pentru o persoană necunoscută. Protejează jurnalele, rapoartele și copiile de siguranță. Prima alegere nu confirmă identitatea.
+```yaml
+benchmark: yunet_intel
+camera: camera_intrare
+duration_minutes: 120
+active_seconds: 3
+```
 
-## Interpretare
+4. Salvează opțiunile și pornește aplicația. La prima rulare descarcă aproximativ 454 MB și verifică amprentele fișierelor. Urmărește `MULTI GALLERY` și `MULTI READY`. Cronometrul începe după pregătire.
+5. Pentru celălalt test, schimbă doar `benchmark` în `four_models` și pornește o sesiune nouă. Păstrează camera, traseul și condițiile de lumină cât mai apropiate.
 
-YuNet detectează fața o singură dată. Small și Large folosesc alinierea Frigate, SFace și Intel folosesc cele cinci puncte YuNet pe flux și reperele faciale din galerie. ms include alinierea și comparația. total_ms adaugă detectarea comună, fără transport, așteptarea cadrului sau acționări. Este o estimare pentru fiecare model separat. Coloanele w, h, area, light și sharpness permit gruparea după dimensiune și calitatea imaginii. Distanța în metri necesită calibrare.
+`duration_minutes` acceptă 5–1440 de minute, iar `active_seconds` 2–60 de secunde. Capturile continuă chiar fără evenimente de persoană. `idle_seconds` este ignorat. O trecere mai scurtă decât intervalul de captură poate lipsi complet din raport.
 
-cos este similaritatea cosinus cu prima alegere. margin este diferența față de a doua alegere. same_top indică acordul între modele, inclusiv pentru fețe necunoscute. Doar Small și Large primesc și scorul calculat cu funcția Frigate. Nu transfera praguri între modele. Pentru a evalua precizia trebuie să existe identități verificate și probe cu necunoscuți. Aplicația nu autorizează accesul.
+### Cum știi că prima probă a reușit?
+
+În fila **Jurnal** caută `MULTI source Custom Autonomous` pentru dimensiunea imaginii primite, apoi `MULTI GALLERY` și `MULTI READY`. Cu o față vizibilă așteaptă cel puțin două intervale de captură. Caută `YUNET sample` sau `MULTI sample`, în funcție de modul ales. Dacă vezi `MULTI fetch issue`, verifică fluxul live, cheia camerei și sursa internă. Dacă apare `Need at least two enrolled identities`, verifică galeria standard și fotografiile omise la import.
+
+## Testul 1 · YuNet cu Intel 0095
+
+În `yunet_intel` cele patru variante procesează același JPEG în ordine rotativă. Numai Intel clasifică fețele.
+
+| Profil | Lățimea imaginii analizate de YuNet | Fire OpenCV |
+| --- | --- | --- |
+| `base` | Originală | 1 |
+| `parallel` | Originală | 2 |
+| `w896` | Maximum 896 px | 2 |
+| `w640` | Maximum 640 px | 2 |
+
+YuNet păstrează proporțiile, folosește pragul 0,7 și proiectează poziția feței și reperele în imaginea originală pentru aliniere. `box` conține poziția x, y, lățimea și înălțimea. `detect_ms` include redimensionarea. `total_ms` include și alinierea, calculul reprezentării și comparația.
+
+| Câmp din sumar | Cum îl interpretezi față de `base` |
+| --- | --- |
+| `hits` | Dreptunghiurile se suprapun suficient, cu IoU de cel puțin 0,5 |
+| `miss` | Profilul a ratat fața văzută de referință |
+| `other_box` | Suprapunerea este sub 0,5, posibil altă față |
+| `extra` | Doar profilul comparat a găsit o față |
+| `disagree` | Numele diferă pentru fețe suprapuse |
+
+Sumarul exclude duplicatele și calculează timpii pe `hits`. Verifică și `miss`, mai ales sub 40 px lățime. Un profil rapid poate rata fețele îndepărtate. Dacă toate variantele ratează aceeași față, doar filmarea sau observația independentă poate dezvălui ratarea. În Custom, verificarea la rezoluție integrală este condiționată. Testul de aici rulează toate variantele.
+
+## Testul 2 · Patru modele
+
+În `four_models` YuNet detectează fața o dată. Modelele rulează succesiv în ordine rotativă.
+
+| Model | Aliniere | Rezultate de urmărit |
+| --- | --- | --- |
+| FaceNet Small | Frigate | Scor nativ și timp |
+| ArcFace Large | Frigate | Scor nativ și timp |
+| OpenCV SFace | Cinci repere YuNet pe cadru | Cosinus și diferența față de locul doi |
+| Intel 0095 | Cinci repere YuNet pe cadru | Cosinus și diferența față de locul doi |
+
+`candidate` este prima alegere chiar și pentru un necunoscut. `cos` măsoară similaritatea cu acea alegere, iar `margin` diferența față de a doua. `same_top` indică acordul între modele. Confirmă manual identitatea și evaluează separat fiecare model. Pragurile și scorurile nu sunt interschimbabile.
+
+`ms` include alinierea și clasificarea. `total_ms` adaugă detecția comună și estimează costul fiecărui model rulat separat. Transferul, așteptarea cadrului și impulsul releului sunt excluse.
+
+## Cum verifici rezultatele
+
+- **Capturi** — `MULTI ACTIVE` arată intervalul recent `gap_ms`, cadrele înlocuite `dropped`, cererile ratate `missed` și erorile. Când procesarea întârzie, rămâne în așteptare doar ultimul cadru. Urmărește CPU, RAM și cadrele pierdute în Custom.
+- **Fișiere** — în directorul de configurare al aplicației Multi-Model (`/config` în container), `multi-*.json` conține sumarul, iar `multi-*.jsonl` probele în UTC. Exclude rândurile `duplicate`. Protejează jurnalele și rapoartele care conțin nume. Rapoartele nu includ fotografii sau vectori faciali.
+- **Distanță** — se analizează cea mai mare față eligibilă, de minimum 750 px². Grupează probele după lățime, de exemplu sub 40, 40–79 și cel puțin 80 px. În `four_models` poți folosi și `h`, `area`, `light` și `sharpness`. Pentru metri, marchează distanțe reale și păstrează același zoom.
+- **Precizie și viteză** — treci pe rând prin cadru cu persoane înscrise și neînscrise. Notează orele, persoana și distanța. Pentru fiecare grup raportează numărul de probe, identificările corecte, confuziile, ratările, mediana și percentila 95 a timpilor. O propunere greșită în diagnostic nu dovedește o autorizare greșită în Custom.
 
 ## Surse
 

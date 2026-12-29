@@ -1,46 +1,170 @@
 # Frigate Custom Autonomous
 
-Aplicație separată bazată pe Frigate 0.18.4 pentru amd64. Nu apelează API-ul altui Frigate. Pornește manual și utilizează fluxurile directe sau go2rtc local din propria configurație. Are propriile fișiere de configurare, bază de date și stocare persistentă. Nu necesită alte aplicații de diagnostic.
+**0.18.4-7 · Home Assistant amd64 · bazat pe Frigate 0.18.4**
 
-## Migrare locală
+> **Intel 0095 este în teste directe, cu yala activă pe camera selectată.** În acest test, Intel furnizează identitatea folosită de automatizarea de acces. Large rulează separat, doar pentru diagnostic. Nu poate confirma, bloca sau înlocui decizia Intel. Pragurile sunt experimentale. Precizia pentru necunoscuți, distanța utilă și atingerea constantă a țintei de 200 ms rămân de verificat.
 
-1. Fă backup configurației originale. Instalează aplicația, încă oprită. Copiază numai config.yml sau config.yaml din directorul aplicației originale în directorul aplicației autonome. Nu muta fișierul. Poți folosi și numele original.yml. Nu publica parolele, adresele sau imaginile. La prima pornire copia devine original.yml. Configurațiile cu parole prin variabile de mediu, TLS, acceleratoare dedicate sau modele externe necesită și resursele locale respective.
-2. Selectează mode preview, preview_camera cu cheia exactă a camerei și import_faces dacă ai dreptul să copiezi galeria. Fișierele înscrise în media/frigate/clips/faces se copiază o singură dată. Sunt excluse train și legăturile simbolice. Stocarea media sursă este montată numai pentru citire. Fotografiile și înregistrările noii instanțe rămân separat în /data/custom-media, accesibile în aplicație prin /media/frigate. Verifică spațiul și backupurile înainte să activezi înregistrarea. Nu se importă istoricul.
-3. Preview păstrează detecția camerei selectate și configurația locală go2rtc. Verifică numărul de fluxuri suportate de cameră. Nu folosi în paralel un accelerator exclusiv. MQTT este blocat în preview. Notificările, ONVIF, înregistrările și snapshoturile acestei instanțe sunt dezactivate în previzualizare. Galeria și modelele procesate local nu depind de serviciul original. Descărcarea inițială a modelelor necesită internet.
-4. Numai după verificarea fluxurilor, restaurării și automatizărilor, oprește sursa anterioară înainte de a activa același client MQTT. Mode active pornește din copia inițială cu toate camerele și setările originale de broker, cu modificările faciale descrise mai jos. Configurațiile de probă și active se salvează separat la schimbarea modului. Nu modifica fișierele în timp ce aplicația rulează. Nu publica simultan pe același prefix. Verifică separat porturile WebRTC și adresa din integrarea Home Assistant. URL-urile notificărilor trebuie testate cu evenimente noi. Pentru revenire oprește Custom înainte să repornești originalul. Nu șterge niciuna dintre aplicații.
+Custom este o instanță Frigate autonomă. Citește camerele direct sau prin go2rtc local și își păstrează propria configurație, bază de date și galerie. Poate funcționa cu Frigate original și ambele diagnostice externe oprite.
 
-## Recunoaștere
+## Înainte de instalare
 
-Intel 0095 CPU este ales la import. YuNet încearcă lățimea 640, apoi cadrul nativ la incertitudine. Rezultatele contradictorii se resping. Reîncercările pentru camera de test sunt la 1 și 10 secunde. În preview, 0,55 cosinus și 0,25 diferență între primii doi sunt valori experimentale folosite pentru măsurători. Nu sunt praguri validate de acces. În active nu se transferă aceste valori. Fără custom_min_cosine și custom_min_margin calibrate în configurația activă, Intel nu etichetează. Se aplică suplimentar pragurile Frigate. Câmpul score nu este un procent. Fluxul cu reverificare include model, cos, margin și route în mesajul de tip face. Nu activa o automatizare de acces pe baza vechilor procente.
+Sistemul de test folosește un mini-PC x86-64 cu **Intel Core i5-4250U**, Coral USB și o cameră Hikvision. Frigate procesează fluxul de detecție la 1280 × 720 px și 5 cadre/s. Rezultatele pot diferi pe altă configurație.
 
-Modelul se alege din face_recognition.custom_model. Small folosește FaceNet nativ și scor Frigate. Large folosește ArcFace și este mai lent pe CPU în proba inițială. SFace este rapid și necesită calibrare proprie. Intel 0095 a oferit cea mai mică latență de clasificare în probele inițiale și are nevoie de praguri proprii. native respectă model_size. custom_full_retry și custom_yunet_width controlează reverificarea pentru Intel și SFace cu YuNet. Verifică jurnalul CUSTOM și FACE_DIAG. Nu conecta rezultatele neverificate la controlul accesului.
+Ai nevoie de Home Assistant cu magazin de aplicații și de un fișier Frigate valid, cu o cameră funcțională. Pentru prima verificare folosește `preview`. Dacă ai doar adresa camerei, pregătește mai întâi configurația Frigate. Fragmentele de mai jos completează un fișier existent.
 
-## Handover cu Coral USB
+| Unde introduci setările | Ce configurezi |
+| --- | --- |
+| Home Assistant → Configurare → Aplicații → Frigate Custom Autonomous → Configurare | Modul de lucru, camera aleasă, importul galeriei și opțiunea `intel_primary` |
+| Fișierul YAML Frigate din directorul propriu al aplicației | Camere, fluxuri video, detector, MQTT și secțiunea `face_recognition` |
+| Home Assistant → Configurare → Automatizări și scene | Cine poate primi acces, ce releu se comandă și intervalul minim dintre impulsuri |
 
-În configurația Frigate, adaugă aceste câmpuri în secțiunea existentă `face_recognition`, înlocuind numele camerei.
+## Ce am schimbat
+
+- Am adăugat intervale configurabile pentru reluarea recunoașterii cât timp persoana rămâne în cadru.
+- Am separat detecția persoanei pe Coral USB, localizarea feței cu YuNet și identificarea cu Intel 0095 prin OpenVINO pe CPU.
+- Am introdus analiza la 640 px, reverificarea la rezoluție integrală când rezultatul e nesigur și confirmarea pe două cadre proaspete.
+- Am păstrat evenimentele Frigate pentru notificări și am adăugat la mesajul facial informații despre model, confirmare și scoruri.
+- Am adăugat un jurnal vizual local pentru verificarea deciziilor Intel și compararea cu Large.
+
+## 1. Alege modul de lucru
+
+| Opțiuni în aplicația Home Assistant | Ce se întâmplă |
+| --- | --- |
+| `mode: preview` | Profilul implicit pentru verificarea unei camere. MQTT, notificările, ONVIF, înregistrările și snapshoturile acestei instanțe sunt dezactivate. |
+| `mode: handover` cu `intel_primary: false` | Preia configurația cu Coral USB și MQTT. Modelul nativ publică. Intel analizează cel mult o probă pe secundă pentru jurnalul tehnic `INTEL_TEST`. |
+| `mode: handover` cu `intel_primary: true` | **Test direct.** Intel poate publica o confirmare facială pentru camera selectată. Large compară ulterior același decupaj. Jurnalul vizual este activ. |
+| `mode: active` | Profil experimental separat, cu toate camerele și MQTT din configurația sursă. Folosește mecanismul `custom_model`. Evită acest profil pentru testul cu două confirmări. |
+
+Opțiunea `preview_camera` alege camera pentru Intel și în `handover`. Restul camerelor din fișier rămân configurate. `intel_primary` este implicit `false`. Niciun profil nu instalează automatizarea Home Assistant a releului.
+
+### Alegerea modelului în profilul experimental
+
+În `active`, importul pornește cu Intel. Câmpul `face_recognition.custom_model` permite alegerea modelului. Cu `native`, valoarea `model_size` selectează modelul Frigate. Small folosește FaceNet, iar Large folosește ArcFace. Ambele păstrează scorurile native. SFace și Intel necesită calibrare separată. Un timp de clasificare mai mic trebuie evaluat împreună cu numărul de confuzii și de fețe ratate.
+
+Pentru Intel și SFace, `custom_yunet_width` și `custom_full_retry` controlează lățimea de lucru și reverificarea la rezoluție integrală. În `active`, Intel are nevoie de `custom_min_cosine` și `custom_min_margin` calibrate pentru a atribui nume. Se aplică și pragurile Frigate. Verifică mesajele `CUSTOM` și `FACE_DIAG` înainte de a interpreta rezultatele.
+
+## 2. Prima pornire și importul local
+
+1. Instalează Custom și lasă-l oprit. Folosește un manager de fișiere care poate accesa configurațiile aplicațiilor. În directorul dedicat aplicației Custom (montat în container ca `/config`, separat de configurația generală Home Assistant) pune o singură copie a configurației originale, de preferat `original.yml`. La prima migrare este acceptat și un singur `config.yml` sau `config.yaml`, redenumit automat. Asigură local variabilele de mediu, certificatele, modelele externe și fluxurile necesare. Elimină dependențele de adresa serviciului Frigate anterior.
+2. În fila **Configurare** a aplicației folosește profilul de previzualizare. Înlocuiește `camera_intrare` cu cheia exactă din `cameras`.
+
+```yaml
+mode: preview
+preview_camera: camera_intrare
+import_faces: true
+intel_primary: false
+```
+
+3. Salvează opțiunile, pornește Custom, apoi deschide fila **Jurnal** și caută `CUSTOM starting preview`. Din **Informații → Deschide interfața web**, verifică imaginea live. Verifică și încărcarea modelelor și numărul de imagini importate în `CUSTOM enrolled images imported`. Prima descărcare necesită internet. Verifică numărul de conexiuni acceptate de cameră și disponibilitatea acceleratoarelor.
+4. Cu `import_faces: true`, aplicația citește galeria standard din `/seed/frigate/clips/faces` doar dacă destinația lipsește. Omite `train` și legăturile simbolice. După import, adăugările și ștergerile din cele două galerii sunt independente.
+5. Verifică spațiul disponibil. Custom folosește `/data/custom-media`, vizibil intern ca `/media/frigate`. Istoricul vechi și baza de date a originalului rămân separate.
+
+### Cum adaugi fotografii în galeria Custom
+
+În interfața Custom deschide biblioteca de fețe. Pentru o persoană nouă alege **Adaugă față**. Pentru o persoană înscrisă selectează numele din lista **Recunoașteri recente**, apoi **Încarcă imagine**. Verifică numele din fereastra de încărcare înainte de **Salvează**. Alege imagini clare, din unghiuri diferite, inclusiv cu și fără ochelari dacă este cazul. Verifică dacă numărul de imagini a crescut. Folosește numai fotografii cu identitate confirmată și permisiune de înscriere.
+
+În testul Intel, după încărcarea galeriei verifică `CUSTOM local gallery` și `INTEL_PRIMARY ready` în jurnal. Evaluează rezultatul la o trecere nouă. Butoanele **Corect** și **Greșit** din jurnalul vizual nu adaugă fotografii în galerie.
+
+### Ce se păstrează la schimbarea modului
+
+La schimbarea modului se păstrează configurația anterioară în `saved-<mod>.yml`. Dacă există o configurație salvată pentru modul ales, aceasta are prioritate față de `original.yml`. Modificările din Frigate original nu se sincronizează automat. Editează fișierele cu aplicația oprită.
+
+## 3. Configurația Frigate pentru handover
+
+În fișierul Frigate al profilului `handover` completează secțiunea existentă. Păstrează celelalte câmpuri, camerele, pragurile native și setările brokerului. La prima trecere în acest mod, sursa este `original.yml` din Custom.
 
 ```yaml
 face_recognition:
-  retry_cameras: [camera_test]
+  enabled: true
+  custom_model: native
+  model_size: large
+  retry_cameras: [camera_intrare]
   retry_unknown_seconds: 1
   retry_known_seconds: 10
   retry_diagnostics: true
 ```
 
-Seria inițială rămâne rapidă. Apoi, cât timp persoana este urmărită, intervalele minime sunt o secundă înainte de identificare și zece după identificare. Zero dezactivează reîncercările respective. Pe camerele selectate, numele curent trebuie să coincidă cu cel ponderat, iar scorul publicat este limitat la scorul curent. Intervalul releului se controlează separat în Home Assistant.
+În `handover` se cer o cameră validă, un detector `edgetpu` pe USB, MQTT activ și recunoaștere nativă activată. Păstrează `native` și `large` pentru comparația Large. Opțiunea **`intel_primary` din Home Assistant** decide cine publică în testul direct.
 
-Pentru comparație folosește intrări `NATIVE_TEST` și `INTEL_TEST` cu același `sample`. Acestea provin din aceeași imagine a aceleiași persoane urmărite. Unele probe au o singură intrare. `face_px` indică lățimea și înălțimea decupajului în cadrul de detecție original, `area_px2` aria, iar `frame_px` rezoluția cadrului. Intel recalculează dimensiunile după redimensionare. La respingere, dimensiunea Intel poate descrie ultima față evaluată. 0x0 indică lipsa unei măsurători valide. Compară potrivirile corecte la aceeași rezoluție și orientare. Pixelii nu dau automat distanța în metri. `total_ms` măsoară procesarea locală, fără timpul de așteptare în coadă sau comanda releului. Numele rămân în jurnalele locale.
+Pentru Intel principal verifică și lista de obiecte urmărite. Include `person` și lasă localizarea feței în sarcina YuNet. Dacă adaugi `face` la obiectele urmărite de detector, modul Intel principal din această versiune nu se poate inițializa. Înscrie cel puțin două identități pentru a putea calcula diferența dintre primii doi candidați.
 
-Modul handover încarcă toate camerele din original.yml și păstrează detectorul Coral USB, modelul facial nativ, pragurile și MQTT. Nu folosește profilul experimental active. Setează preview_camera pentru a limita comparația Intel la camera aleasă. Oprește mai întâi instanța care utilizează același Coral și client MQTT. La schimbarea modului se păstrează separat configurațiile existente. Nu edita fișierele când aplicația rulează.
+### Intervalele de 1 și 10 secunde
 
-Procesarea Intel este separată, cu cel mult o probă nouă pe secundă. Nu controlează accesul și nu publică rezultate. Consultă INTEL_TEST în jurnalele locale, care pot conține nume. Rezultatele native continuă prin traseul Frigate obișnuit. Configurează integrarea Home Assistant către noua instanță. La revenire oprește Custom înainte de pornirea instanței originale și restaurează URL-ul integrării. Nu se transferă istoricul sau baza de date a celeilalte instanțe.
+| Situație în testul Intel | Comportament pentru aceeași persoană urmărită |
+| --- | --- |
+| Încă neconfirmată, probă respinsă | Poate reîncerca după o secundă cu setările din exemplu |
+| Prima probă validă | Poate folosi următorul cadru eligibil imediat ce trec 40 ms |
+| Pereche confirmată | Următoarea verificare este permisă după cel puțin 10 secunde de la confirmare |
+| Persoana se întoarce cu spatele după confirmare | Fără o față validă, nu se emite o nouă confirmare. După expirarea pauzei, fiecare probă respinsă permite o nouă încercare după o secundă cu setările din exemplu |
+| Urmărirea se încheie | O urmărire nouă pornește cu propriile verificări |
 
-## Intel principal în modul handover
+Intervalele sunt minime. Intel aplică pauza de cel puțin 10 secunde numai după o pereche confirmată. După o respingere revine la intervalul pentru necunoscuți, chiar în aceeași urmărire. Valoarea zero pentru necunoscut revine la o secundă, iar pentru cunoscut la minimum 10. În procesarea nativă, reîncercările configurate se aplică după seria inițială rapidă, iar zero dezactivează reîncercarea respectivă.
 
-Activează intel_primary în opțiunile aplicației numai după configurarea automatizării. Implicit este dezactivat. Profilul necesită model_size large pentru diagnostic și detectorul de persoane Coral. Funcționează numai pe preview_camera. Pentru această opțiune, singurele rezultate faciale MQTT de acces sunt cele Intel. Păstrează regulile de autorizare și temporizarea în Home Assistant.
+## 4. Cum funcționează testul direct Intel
 
-YuNet caută fața la lățimea 640, apoi la rezoluție integrală dacă e nevoie. Pentru fiecare eveniment, două probe succesive distincte la cel mult 1,5 s distanță trebuie să indice același nume, cosinus de minimum 0,70 și diferență de minimum 0,35 la ambele probe. Se resping cadrele vechi. O lipsă a feței invalidează perechea. Reîncercările folosesc retry_unknown_seconds și retry_known_seconds, cu minimum 10 s după confirmare. Large compară asincron același decupaj, fără drept de publicare. Nu există protecție validată contra fotografiilor sau înregistrărilor. Testează cu persoane înscrise și neînscrise.
+Înainte de comutare, dezactivează automatizarea de acces pentru validarea mesajelor. Oprește instanța care folosește același Coral USB și client MQTT. Evită publicarea simultană pe același prefix. Verifică separat integrarea Home Assistant și porturile WebRTC.
 
-Pe tracked_object_update verifică type face, model intel_0095, confirmed true, frames 2, cos, margin, timestamp proaspăt, id, camera și name. score și cos reprezintă cel mai mic cosinus din pereche. Nu sunt procente. Oprește automatizarea înainte să schimbi profilul dacă nu ai verificat filtrarea.
+**Configurația testului direct** din fila aplicației permite publicarea rezultatelor reale.
 
-În interfața Home Assistant deschide Jurnal facial. Imaginile de la poartă, decupajele și evaluările rămân în /data/face-review.sqlite, accesibil prin Ingress. Retenția este de șapte zile, cu maxim 512 MiB de imagini, întâi se elimină cele mai vechi. Nu se arhivează cadrele fără față utilizabilă. Mesajul transmis nu certifică deschiderea mecanică. Evaluările Corect și Greșit privesc decizia Intel și nu modifică galeria. Poți anula o evaluare. Nu expune interfața internă 5000 în rețea.
+```yaml
+mode: handover
+preview_camera: camera_intrare
+import_faces: true
+intel_primary: true
+```
+
+La pornire caută `CUSTOM Intel control, Large diagnostics only` și `INTEL_PRIMARY ready` cu `large=journal_only`. Dacă apare `INTEL_PRIMARY offline, access disabled`, verifică încărcarea modelelor și galeria. Large nu preia automat accesul.
+
+1. Coral USB detectează persoana. Custom analizează o urmărire activă pe camera selectată.
+2. YuNet caută fața la lățimea de 640 px. Când rezultatul e nesigur, se poate repeta analiza la rezoluție integrală. Un rezultat ambiguu este respins.
+3. Intel compară fața cu galeria. Fiecare dintre cele două probe trebuie să aibă **cosinus ≥ 0,70** și **diferență față de al doilea candidat ≥ 0,35**.
+4. Două cadre succesive distincte trebuie să indice același nume pentru același eveniment, la **40–1 500 ms** distanță. Se verifică prospețimea cadrelor, cu o vechime maximă de 1,5 s și toleranță de 0,1 s în viitor. O probă fără față utilizabilă întrerupe perechea.
+5. La confirmare, Custom poate trimite mesajul facial. Home Assistant aplică separat lista de persoane autorizate și regulile releului.
+
+Pragurile testului direct sunt în codul `policy.py` și `observer.py`. Câmpurile `custom_min_cosine` și `custom_min_margin` din profilul experimental nu schimbă aceste praguri. Valorile 0,55 și 0,25 din previzualizare sunt pentru măsurători. Sistemul nu are protecție validată împotriva fotografiilor sau înregistrărilor.
+
+## 5. MQTT, notificări și impulsul yalei
+
+La prefixul implicit, `frigate/events` rămâne sursa evenimentelor de persoană. Confirmările faciale Intel se urmăresc pe `frigate/tracked_object_update`. Dacă ai schimbat prefixul, adaptează ambele topicuri.
+
+| Câmpuri în mesajul facial | Ce verifici |
+| --- | --- |
+| `type`, `model`, `confirmed`, `frames` | `face`, `intel_0095`, `true`, `2` |
+| `camera`, `id`, `name` | Camera permisă, evenimentul urmărit și numele exact din lista de acces |
+| `timestamp`, `review` | Ora cadrului de confirmare și referința probei din jurnal |
+| `score`, `cos`, `margin` | `score` și `cos` sunt cel mai mic cosinus al perechii. `margin` este cea mai mică diferență din pereche. Valorile nu sunt procente |
+
+În configurația locală de test, automatizarea verifică și vechimea mesajului de cel mult două secunde, releul oprit și cel puțin zece secunde de la ultima declanșare acceptată. Rulează în modul `single` cu o așteptare de zece secunde. Această limită începe la declanșarea automatizării. Temporizarea mecanică a yalei este separată de impulsul Sonoff. O confirmare Intel nu garantează un impuls la fiecare zece secunde.
+
+Pentru notificări, direcționează integrarea Home Assistant către Custom și testează un eveniment nou. Verifică imaginea la `/api/frigate/notifications/<id>/snapshot.jpg` și deschiderea camerei din notificare. Calea din mesaj poate rămâne aceeași dacă integrarea rezolvă corect evenimentul nou. Nu expune portul intern 5000.
+
+## 6. Cum verifici o trecere în jurnalul facial
+
+1. Deschide Custom prin Home Assistant și apasă **Jurnal facial**, apoi **Actualizează**. Începe cu **Toate probele**. Folosește **Mai vechi** pentru pagina următoare.
+2. Compară scena și decupajul cu numele propus. Verifică dimensiunea feței, cosinusul, diferența dintre candidați și timpul Intel. Rezultatul Large poate apărea mai târziu sau poate lipsi când procesarea este ocupată.
+3. Filtrează probele transmise, respinse și dezacordurile dintre modele. Marchează **Corect** sau **Greșit** numai când poți verifica identitatea. Lasă cazurile incerte neevaluate. **Anulează** retrage evaluarea. Aceste etichete se referă la Intel și nu reantrenează modelele.
+4. Pentru aceeași cheie `review` caută `INTEL_PRIMARY` și `LARGE_DIAG`. `first` indică prima probă eligibilă, `pair` o pereche acceptată, iar `rejected` o probă respinsă. Cadrele fără față utilizabilă pot lipsi din jurnal.
+5. Verifică separat urma automatizării și istoricul releului. **Transmis** arată că rezultatul a fost trimis către automatizare. Confirmarea deschiderii fizice necesită observație sau un senzor.
+
+Jurnalul local `/data/face-review.sqlite` păstrează imagini și evaluări cel mult șapte zile, cu o limită de 512 MiB pentru imagini. Cele mai vechi probe pot dispărea mai devreme. Protejează accesul la interfață, jurnale și datele biometrice.
+
+### Cum evaluăm testul
+
+- **Viteză** — raportează mediana și percentila 95 pentru `total_ms` Intel. Timpul Large măsoară clasificarea decupajului. Pentru timpul până la acces compară prima apariție, a doua confirmare, declanșarea automatizării și impulsul real.
+- **Precizie** — separă propunerile greșite de confirmările greșite și de impulsurile neautorizate. Verifică și trecerile persoanelor cunoscute care au fost respinse. Include necunoscuți numai cu acționarea dezactivată.
+- **Distanță** — folosește `face_px` și repere măsurate la sol. Large primește același decupaj în acest test. Pentru fețele ratate înainte de clasificare folosește și filmarea. Dimensiunea în pixeli singură nu stabilește distanța în metri.
+
+## 7. Dacă prima pornire nu reușește
+
+| Ce observi | Ce verifici |
+| --- | --- |
+| `CUSTOM startup failed` | Verifică dacă există o singură configurație originală, dacă numele camerei este exact și dacă fișierul poate fi citit. În `handover` verifică și detectorul Coral USB, MQTT și modelul nativ. |
+| Imagine live fără rezultat facial | Verifică dacă Frigate urmărește persoane, dacă fața este vizibilă și dacă galeria conține imagini utilizabile. |
+| Lipsește **Jurnal facial** | Deschide interfața prin Home Assistant. Verifică `mode: handover`, `intel_primary: true` și mesajul de pornire Intel. Jurnalul vizual este disponibil doar în acest profil. |
+| Aplicația rămâne oprită după repornire | În fila **Informații** verifică starea. Dacă apare **Pornește**, citește jurnalul, corectează eventualele erori, apoi pornește aplicația și verifică imaginea live. |
+
+## 8. Cum revii la modelul anterior
+
+Dezactivează mai întâi automatizarea de acces. Pentru modelul nativ în Custom, păstrează `handover`, setează `intel_primary: false` și repornește Custom. Verifică `CUSTOM native control, Intel diagnostics only`. Restabilește separat filtrele și pragurile native din automatizare înainte de reactivare.
+
+Pentru revenirea completă la Frigate original, oprește întâi Custom, pornește originalul și restabilește adresa integrării. Verifică fluxul video, evenimentele, snapshoturile și mesajele faciale înainte să reactivezi accesul. Păstrează datele celor două instanțe separat.
