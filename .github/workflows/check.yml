@@ -37,11 +37,29 @@ jobs:
   standalone:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: docker build -t local-custom frigate_custom
+      - name: Validate release metadata and build the amd64 image
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version: "\([0-9.]*-[0-9]*\)"$/\1/p' frigate_custom/config.yaml)
+          image=$(sed -n 's/^image: //p' frigate_custom/config.yaml)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9]+$ ]]
+          [[ "$image" == "ghcr.io/caiuspoputa-debug/frigate-custom" ]]
+          if [[ "$GITHUB_REF" == refs/tags/frigate_custom-* ]]; then
+            [[ "$GITHUB_REF_NAME" == "frigate_custom-$version" ]]
+          fi
+          echo "CUSTOM_REF=$image:$version" >> "$GITHUB_ENV"
+          docker build --platform linux/amd64 -t local-custom \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$version" \
+            --label "io.hass.version=$version" frigate_custom
+          docker image inspect local-custom --format '{{.Os}}/{{.Architecture}}' | grep -Fx linux/amd64
       - run: docker run --rm --network none --entrypoint python3 local-custom -m compileall -q frigate standalone.py
       - run: |
           docker run --rm --network none -v "$PWD/frigate_custom/test_standalone.py:/opt/frigate/test_standalone.py:ro" --entrypoint python3 local-custom test_standalone.py
@@ -128,3 +146,17 @@ jobs:
                   assert config.detectors["coral"].type=="edgetpu"
                   assert config.detectors["coral"].device=="usb"
           PY
+      - name: Publish the tested image on a matching release tag
+        if: github.repository == 'caiuspoputa-debug/frigate-custom' && startsWith(github.ref, 'refs/tags/frigate_custom-')
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          if docker manifest inspect "$CUSTOM_REF" >/dev/null 2>&1; then
+            echo "::error::Release tag already published: $CUSTOM_REF"
+            exit 1
+          fi
+          docker tag local-custom "$CUSTOM_REF"
+          docker push "$CUSTOM_REF"

@@ -1,3 +1,7 @@
+# 0.18.4-9
+
+Home Assistant now pulls the tested amd64 image from GitHub Container Registry. This avoids embedding the locally built image in each new app backup. Restore requires access to the matching image on GHCR. Update in place to keep the same app ID, options and storage. The Frigate 0.18.4 base and the application code from 0.18.4-8 are unchanged.
+
 # 0.18.4-8
 
 Intel face crops now appear in the local Recent Recognitions list, including rejected probes. Assign a name manually in the face library. The journal can also copy up to 15 recent crops on request. The existing save_attempts limit applies. Access thresholds, the two-frame rule and MQTT remain unchanged.
