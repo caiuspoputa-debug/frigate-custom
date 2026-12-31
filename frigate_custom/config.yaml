@@ -1,5 +1,5 @@
 name: Frigate Custom Autonomous
-version: "0.18.4-9"
+version: "0.18.4-10"
 image: ghcr.io/caiuspoputa-debug/frigate-custom
 slug: frigate_custom
 description: Independent Frigate NVR with local gallery, configurable MQTT and optional Intel 0095 with YuNet recheck.

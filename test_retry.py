@@ -178,7 +178,10 @@ class Retry(unittest.TestCase):
                 with self.assertRaises(ValidationError): FaceRecognitionConfig(**{k:x})
             for x in [0,1,86400]: FaceRecognitionConfig(**{k:x})
         manifest=yaml.safe_load((root/'config.yaml').read_text())
-        self.assertNotIn('image',manifest)
+        self.assertEqual(manifest['image'],'ghcr.io/caiuspoputa-debug/frigate-custom')
+        self.assertEqual(manifest['slug'],'frigate_custom')
+        self.assertEqual(manifest['arch'],['amd64'])
+        self.assertRegex(manifest['version'],r'^\d+\.\d+\.\d+-\d+$')
         self.assertEqual(manifest['boot'],'manual')
 if __name__=='__main__': unittest.main(verbosity=2)
 

@@ -1,4 +1,4 @@
-# 0.18.4-9
+# 0.18.4-10
 
 Home Assistant now pulls the tested amd64 image from GitHub Container Registry. This avoids embedding the locally built image in each new app backup. Restore requires access to the matching image on GHCR. Update in place to keep the same app ID, options and storage. The Frigate 0.18.4 base and the application code from 0.18.4-8 are unchanged.
 

@@ -1,12 +1,12 @@
 # Frigate Custom Autonomous
 
-**0.18.4-9 · Home Assistant amd64 · bazat pe Frigate 0.18.4**
+**0.18.4-10 · Home Assistant amd64 · bazat pe Frigate 0.18.4**
 
 ## Actualizare și restaurare
 
 Pentru instalările existente folosește **Actualizează** în pagina aplicației. Păstrează aplicația instalată și selectează crearea unei copii înainte de actualizare. În timpul repornirii, camerele și publicarea evenimentelor se întrerup temporar.
 
-De la versiunea 0.18.4-9, Home Assistant descarcă imaginea din GitHub Container Registry. Copia aplicației păstrează opțiunile, configurația și datele proprii. Pentru restaurare pe un sistem nou este necesar accesul la imaginea aceleiași versiuni. Păstrează și o copie anterioară trecerii la GHCR pentru revenire.
+De la versiunea 0.18.4-10, Home Assistant descarcă imaginea din GitHub Container Registry. Copia aplicației păstrează opțiunile, configurația și datele proprii. Pentru restaurare pe un sistem nou este necesar accesul la imaginea aceleiași versiuni. Păstrează și o copie anterioară trecerii la GHCR pentru revenire.
 
 > **Intel 0095 este în teste directe, cu yala activă pe camera selectată.** În acest test, Intel furnizează identitatea folosită de automatizarea de acces. Large rulează separat, doar pentru diagnostic. Nu poate confirma, bloca sau înlocui decizia Intel. Pragurile sunt experimentale. Precizia pentru necunoscuți, distanța utilă și atingerea constantă a țintei de 200 ms rămân de verificat.
 
